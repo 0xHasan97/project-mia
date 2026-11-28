@@ -23,6 +23,7 @@ Usage::
 
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -41,11 +42,30 @@ FORBIDDEN = (
     "models/avatars/",
 )
 
+#: The variables of the MSYS/Git-Bash shell.  When git is started from
+#: a program that runs inside such a shell, the credential manager
+#: tries to start its helper through "sh" - and that shell fails with
+#: "NtCreateDirectoryObject" and the push asks for a password that
+#: nobody can type.  A clean environment avoids it.
+SHELL_VARS = ("MSYSTEM", "MSYS2_PATH_TYPE", "MSYS2_PATH_CONV_EXCL",
+              "MSYS_NO_PATHCONV", "MSYS_CARRY", "MINGW_PREFIX",
+              "ORIGINAL_PATH", "SHELL", "TERM", "MSYS_NATIVE_PATH_CONV")
+
+
+def clean_env() -> dict:
+    env = dict(os.environ)
+    for name in SHELL_VARS:
+        env.pop(name, None)
+    # the helper of git has to be allowed to start a window of its own
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    return env
+
 
 def run(args: list[str], cwd: Path = ROOT, check: bool = True) -> str:
     """Run a command and return its output."""
     proc = subprocess.run(args, cwd=str(cwd), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace")
+                          text=True, encoding="utf-8", errors="replace",
+                          env=clean_env())
     out = (proc.stdout or "") + (proc.stderr or "")
     if check and proc.returncode != 0:
         print(out)
