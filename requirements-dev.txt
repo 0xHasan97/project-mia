@@ -1,0 +1,9 @@
+# Project Mia - the tools for the browser checks
+#
+# These are only needed for the tests in tests/ and for the test suite
+# itself.  Mia herself runs without them.
+#
+#   .venv\Scripts\python.exe -m pip install -r requirements-dev.txt
+#   .venv\Scripts\python.exe -m playwright install chromium
+
+playwright==1.65.1

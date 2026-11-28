@@ -1,0 +1,49 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.venv/
+venv/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# The keys - they never belong in a repository
+.env
+.env.*
+!.env.template
+*.corrupt.json
+
+# Node (the reverse engineering server)
+node_modules/
+npm-debug.log*
+
+# The runtime data of the person who runs Mia
+data/providers.json
+data/memory.json
+data/conversations.json
+data/insights.jsonl
+data/mia_memory.db*
+data/prompts.json
+data/automations.json
+data/projects.json
+data/gallery/
+data/voices/
+data/*.tmp
+
+# The 3D models of the avatar.
+# Their licences allow personal use only, so they stay on the machine
+# of the person who uses Mia - they are not published.
+# Drop your own models into models/avatars/<name>/ .
+models/avatars/
+
+# Scratch
+.tmp/
+tmp/
+logs/
+*.log
+*.png
+!assets/*.png
+!docs/*.png

@@ -1,0 +1,20 @@
+# Mia's own theme.
+#
+# The app also injects a dark stylesheet (ui/theme.py), but that only
+# covers what it explicitly paints.  Without this file Streamlit's
+# native theme stays light, so the header, the select boxes and the
+# inputs show up as a white band on the dark page.
+
+[theme]
+base = "dark"
+primaryColor = "#4D6BFE"
+backgroundColor = "#0a0a0a"
+secondaryBackgroundColor = "#141416"
+textColor = "#ECECEC"
+font = "sans serif"
+
+[client]
+showErrorDetails = true
+
+[browser]
+gatherUsageStats = false
