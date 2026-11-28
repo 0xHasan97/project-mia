@@ -1,0 +1,158 @@
+<div class="mia-puter">
+  <div class="head">
+    <div class="ttl">The tools of Puter</div>
+    <div class="pills">
+      <div class="pill" id="sdkState">loading the SDK…</div>
+      <div class="pill" id="userState">guest</div>
+      <button id="signInBtn" class="mini">Sign in</button>
+      <button id="refreshBtn" class="mini">Refresh</button>
+    </div>
+  </div>
+
+  <div class="tabs" id="tabs">
+    <button class="tab active" data-tab="chat">💬 Chat</button>
+    <button class="tab" data-tab="image">🎨 Image</button>
+    <button class="tab" data-tab="vision">👁 Vision</button>
+    <button class="tab" data-tab="voice">🔊 Voice</button>
+    <button class="tab" data-tab="stt">📝 Transcribe</button>
+    <button class="tab" data-tab="video">🎬 Video</button>
+    <button class="tab" data-tab="data">⚙️ Data</button>
+    <button class="tab" data-tab="files">🗂 Files</button>
+    <button class="tab" data-tab="account">👤 Account</button>
+  </div>
+
+  <!-- ── Chat ─────────────────────────────────────────────── -->
+  <div class="panel active" data-panel="chat">
+    <div class="row">
+      <select id="chatModel" title="The model"></select>
+      <input id="chatInput" type="text" placeholder="Ask anything…" />
+      <button id="chatSend" class="go">Send</button>
+    </div>
+    <div class="note">Every model of Puter — Claude, GPT, Gemini, DeepSeek,
+      Grok and 580 more. The account of the user pays for it.</div>
+    <div class="out" id="chatOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Image ────────────────────────────────────────────── -->
+  <div class="panel" data-panel="image">
+    <div class="row">
+      <input id="imgPrompt" type="text" placeholder="A cat wearing glass…" />
+      <button id="imgGo" class="go">Draw</button>
+    </div>
+    <div class="row small">
+      <select id="imgModel" title="The image model"></select>
+      <select id="imgRatio" title="The size">
+        <option value="1:1">1:1</option>
+        <option value="16:9">16:9</option>
+        <option value="9:16">9:16</option>
+        <option value="4:3">4:3</option>
+      </select>
+      <label class="chk"><input type="checkbox" id="imgTest" /> test mode</label>
+    </div>
+    <div class="out" id="imgOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Vision ───────────────────────────────────────────── -->
+  <div class="panel" data-panel="vision">
+    <div class="row">
+      <input type="file" id="visionFile" accept="image/*" />
+      <button id="visionGo" class="go">Read</button>
+    </div>
+    <div class="row small">
+      <input type="text" id="visionUrl" placeholder="…or a picture address" />
+    </div>
+    <div class="out" id="visionOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Voice ────────────────────────────────────────────── -->
+  <div class="panel" data-panel="voice">
+    <div class="row">
+      <input type="text" id="ttsText" placeholder="What should Mia say?" />
+      <button id="ttsGo" class="go">Speak</button>
+    </div>
+    <div class="row small">
+      <select id="ttsProvider" title="The voice service">
+        <option value="">default</option>
+        <option value="aws-polly">aws-polly</option>
+        <option value="openai">openai</option>
+        <option value="gemini">gemini</option>
+        <option value="elevenlabs">elevenlabs</option>
+        <option value="xai">xai</option>
+      </select>
+      <input type="text" id="ttsVoice" placeholder="voice (optional)" />
+      <label class="chk"><input type="checkbox" id="ttsTest" /> test mode</label>
+    </div>
+    <div class="note">Every call to the voice service costs the account of
+      the user a little. The test mode returns a sample and is free.</div>
+    <div class="out" id="ttsOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Transcribe ───────────────────────────────────────── -->
+  <div class="panel" data-panel="stt">
+    <div class="row">
+      <input type="file" id="sttFile" accept="audio/*" />
+      <button id="sttGo" class="go">Transcribe</button>
+    </div>
+    <div class="note">Whisper, Grok or Gemini read the recording for you.</div>
+    <div class="out" id="sttOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Video ────────────────────────────────────────────── -->
+  <div class="panel" data-panel="video">
+    <div class="row">
+      <input type="text" id="vidPrompt" placeholder="A drone shot over…" />
+      <button id="vidGo" class="go">Shoot</button>
+    </div>
+    <div class="row small">
+      <select id="vidModel" title="The video model"></select>
+      <label class="chk"><input type="checkbox" id="vidTest" /> test mode</label>
+    </div>
+    <div class="out" id="vidOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Data (key-value) ─────────────────────────────────── -->
+  <div class="panel" data-panel="data">
+    <div class="row">
+      <input type="text" id="kvKey" placeholder="the key" />
+      <input type="text" id="kvValue" placeholder="the value" />
+      <button id="kvSet" class="go">Save</button>
+      <button id="kvGet" class="go alt">Read</button>
+      <button id="kvList" class="go alt">List</button>
+      <button id="kvDel" class="go alt">Delete</button>
+    </div>
+    <div class="note">The store lives in the account of the user and
+      follows them to every device.</div>
+    <div class="out" id="kvOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Files ────────────────────────────────────────────── -->
+  <div class="panel" data-panel="files">
+    <div class="row">
+      <input type="text" id="fsPath" placeholder="~/AppData/mia/note.txt" />
+      <button id="fsWrite" class="go">Save text</button>
+      <button id="fsRead" class="go alt">Read</button>
+      <button id="fsList" class="go alt">List</button>
+      <button id="fsDelete" class="go alt">Delete</button>
+    </div>
+    <div class="row small">
+      <input type="text" id="fsText" placeholder="the text to save" />
+    </div>
+    <div class="note">The files of the app live in the cloud storage of the
+      account — Mia can keep notes there.</div>
+    <div class="out" id="fsOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+
+  <!-- ── Account ──────────────────────────────────────────── -->
+  <div class="panel" data-panel="account">
+    <div class="row">
+      <button id="accSignIn" class="go">Sign in</button>
+      <button id="accUser" class="go alt">Who am I</button>
+      <button id="accUsage" class="go alt">Usage</button>
+      <button id="accSpace" class="go alt">Space</button>
+      <button id="accSignOut" class="go alt">Sign out</button>
+    </div>
+    <div class="note">Puter never asks Mia for a key: the user signs in and
+      pays for their own use.</div>
+    <div class="out" id="accOut"><div class="empty">Nothing yet.</div></div>
+  </div>
+</div>

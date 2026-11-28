@@ -259,12 +259,13 @@ PILL_MARKUP = """
     <div class="divider"></div>
     <div class="item" data-mode="\U0001F52C  DeepSearch"><span class="ico">\U0001F52C</span> Deep research</div>
     <div class="item" data-mode="\U0001F5A5\uFE0F  Screen"><span class="ico">\U0001F5A5\uFE0F</span> Screen analysis</div>
-    <div class="item" data-mode="🎙\uFE0F  Voice"><span class="ico">🎙\uFE0F</span> Voice call</div>
+    <div class="item" data-mode="\U0001F3A7  Live Call"><span class="ico">\U0001F3A7</span> Live call</div>
     <div class="divider"></div>
     <div class="item" data-mode="\U0001F510  Canvas"><span class="ico">\U0001F510</span> Canvas</div>
     <div class="item" data-mode="\U0001F9E0  Memory"><span class="ico">\U0001F9E0</span> Memory</div>
     <div class="item" data-mode="\u2699\uFE0F  Settings"><span class="ico">\u2699\uFE0F</span> Settings</div>
     <div class="item" data-mode="\U0001F9A9  Plugins"><span class="ico">\U0001F9A9</span> Plugins</div>
+    <div class="item" data-mode="☁\uFE0F  Puter"><span class="ico">☁\uFE0F</span> Puter (590 models)</div>
 </div>
 <div id="mia-skills-menu">
     <div class="item" data-skills-action="toggle"><span class="ico">🧰</span> Toggle Skills</div>
@@ -729,9 +730,11 @@ PILL_JS = r"""
     }
 
     // --- Mic (voice mode) ---
+    // The dedicated Voice page is gone (Round 24); the microphone
+    // opens the live call, where Mia really listens and talks back.
     if (micBtn) {
         micBtn.addEventListener("click", function () {
-            switchMode("🎙\uFE0F  Voice");
+            switchMode("\uD83C\uDFA7  Live Call");
         });
         console.log("[mia] skillsBtn click listener attached");
     }

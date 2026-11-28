@@ -55,6 +55,11 @@ def _fetch_models(name, info):
     try:
         if name == "gemini":
             return _fetch_gemini(key), None
+        if name == "puter":
+            # Puter does not have a /models route on its OpenAI
+            # compatible address - the list comes from the directory.
+            from core import puter
+            return puter.fetch_models(), None
         defaults = {
             "groq": "https://api.groq.com/openai/v1",
             "cerebras": "https://api.cerebras.ai/v1",

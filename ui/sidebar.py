@@ -41,6 +41,7 @@ CATEGORIES = {
             "\U0001F5BC\uFE0F  Image Compare",
             "\U0001F4D0  Canvas",
             "\u26A1  Prompts",
+            "\u2601\uFE0F  Puter",
         ],
     },
     "analyze": {

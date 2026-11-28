@@ -648,6 +648,17 @@ div[data-baseweb="popover"] {
 }
 hr { border-color: #1f1f1f !important; }
 
+/* A heading that is written as raw HTML (so that it gets no id - an
+   element with the id "puter" would take the global away from the
+   Puter SDK) has to look like the other headings. */
+h3.mia-page-title {
+  font-size: 1.17rem;
+  font-weight: 400;
+  color: #fafafa;
+  margin: 0 0 0.3rem 0;
+  padding: 0;
+}
+
 /* ============================================================
    THINKING PANEL
    ============================================================ */
@@ -877,6 +888,14 @@ def inject(md, html=None):
     if html is not None:
         try:
             html(ICON_FONT_JS, unsafe_allow_javascript=True)
+            # The Puter bridge: the page asks Mia for work and does it
+            # with the Puter SDK.  It is on every page, so any part of
+            # Mia can use Puter.
+            try:
+                from ui.puter_bridge import inject as inject_puter
+                inject_puter(html)
+            except Exception:
+                pass
             return
         except Exception:
             pass

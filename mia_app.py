@@ -23,6 +23,7 @@ import asyncio
 import json
 import os
 import sys
+import time
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -80,6 +81,79 @@ UPSTREAM_URL = (
 
 #: Bearer/query prefix for API-key auth on the upstream socket.
 API_KEY_PARAM = "key"
+
+
+async def puter_poll(request: Request) -> JSONResponse:
+    """Hand the browser the next Puter job (if there is one).
+
+    The Puter SDK only exists in the browser, so Python asks the page
+    to do the work and waits for the answer.  The page polls this
+    route; it gets ``{}`` when there is nothing to do.
+    """
+    from core import puter
+    return JSONResponse(puter.BRIDGE.take())
+
+
+async def puter_result(request: Request) -> JSONResponse:
+    """Take the answer of the browser back to Python."""
+    from core import puter
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    jid = str(body.get("id") or "")
+    if not jid:
+        return JSONResponse({"ok": False, "error": "no id"}, status_code=400)
+    puter.BRIDGE.finish(jid, bool(body.get("ok", True)),
+                         body.get("data"))
+    return JSONResponse({"ok": True})
+
+
+async def puter_call(request: Request) -> JSONResponse:
+    """Ask the page to do something and wait for the answer.
+
+    This is the way Python reaches Puter: the SDK only exists in the
+    browser, so the work goes there and the answer comes back.  The
+    Puter page has to be open - it is the one that polls for work.
+    """
+    from core import puter
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    op = str(body.get("op") or "").strip()
+    if not op:
+        return JSONResponse({"ok": False, "error": "no op"},
+                            status_code=400)
+    args = body.get("args") or {}
+    timeout = float(body.get("timeout") or 90)
+    jid = puter.BRIDGE.add(op, args)
+    deadline = time.time() + timeout
+    try:
+        while time.time() < deadline:
+            answer = puter.BRIDGE.take_result(jid)
+            if answer is not None:
+                return JSONResponse({"ok": bool(answer.get("ok")),
+                                     "data": answer.get("data")})
+            await asyncio.sleep(0.1)
+        return JSONResponse(
+            {"ok": False,
+             "error": "the page did not answer - open the Puter page"},
+            status_code=504)
+    finally:
+        puter.BRIDGE.drop(jid)
+
+
+async def puter_state(request: Request) -> JSONResponse:
+    """What Mia knows about Puter — never the token itself."""
+    from core import puter
+    return JSONResponse({
+        "sdk": puter.SDK_URL,
+        "configured": puter.is_configured(),
+        "docs": puter.DOCS,
+        "realtime": puter.REALTIME_URL,
+        "models": puter.known_models(),
+    })
 
 
 async def live_config(request: Request) -> JSONResponse:
@@ -233,6 +307,12 @@ app = st.App(
     lifespan=_lifespan,
     routes=[
         Route("/_mia/live_config", live_config, methods=["GET"]),
+        # The Puter bridge: the page asks for work, and hands the
+        # answer back.  See core/puter.py.
+        Route("/_puter/poll", puter_poll, methods=["GET"]),
+        Route("/_puter/result", puter_result, methods=["POST"]),
+        Route("/_puter/call", puter_call, methods=["POST"]),
+        Route("/_puter/state", puter_state, methods=["GET"]),
         Route("/_mia/avatar_state", avatar_state, methods=["GET"]),
         # The 3D models (MMD .pmx + textures) that Mia can wear.
         Mount("/_mia/models",
