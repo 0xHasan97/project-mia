@@ -2708,3 +2708,103 @@ tests/e2e_livecall.py  -> OK live call
 Two new groups: `test_live_call_hangup` (the socket really closes,
 the button stays clickable, the clean up cannot be stopped) and
 `test_voice_pages_removed` (the pages are really gone).
+
+---
+
+# Round 25 - the release is published with one command
+
+Two requests: *"always update setup file and update on github"*.
+
+## The setup file always belongs to the copy
+
+The `source-code/` folder is what goes to GitHub.  It used to be built
+by a script and then forgotten - the setup file in it could easily be
+an older one than the project, and a person who installs Mia from
+GitHub would get an installation that does not fit the code.
+
+Now:
+
+* `tools/build_source_code.py` copies the **current** `Setup Mia.bat`,
+  `Run Mia.bat` and the pins into the copy - it always did, but
+* the build **keeps the history** of the copy: the folder is wiped,
+  and the `.git` inside it is put aside for the time of the build and
+  put back afterwards.  Without that, every release would have been a
+  new repository,
+* `test_release_in_sync` compares the setup script, the launchers and
+  the pins of the copy with the ones of the project - a difference is
+  a failed test, with the message "the copy is older than the
+  project".
+
+The setup script itself got better too:
+
+* it checks the **version** of the interpreter now (3.12 or newer),
+  instead of taking any Python that happens to be there,
+* it says that the models of the bundles are not part of the copy and
+  where to put your own,
+* and it does not print a `<` any more: `cmd.exe` reads a `<` in an
+  `echo` as a redirection, and the line came out as
+  *"The system cannot find the file specified."*
+
+## One command for the whole release
+
+`tools/publish.py`:
+
+```
+.venv\Scripts\python.exe tools\publish.py "what changed"
+```
+
+1. builds the copy,
+2. **looks for secrets** - `.env`, `data/providers.json`,
+   `node_modules`, `.venv` and `models/avatars` may not be committed;
+   if one of them slipped through, the tool stops,
+3. commits,
+4. pushes to `origin/main`.
+
+`--dry-run` shows everything without touching the repository.
+
+### The push and the shell
+
+The push was the hard part.  Git asks its **credential manager** for
+the account and runs that helper through `sh`.  On this system `sh`
+does not start when it is started by a program:
+
+```
+sh.exe: *** fatal error - NtCreateDirectoryObject(BaseNamedObjects\msys-2.0S5-…): 0xC0000022
+error: failed to execute prompt script (exit code 66)
+fatal: could not read Username for 'https://github.com'
+```
+
+A push from the shell of the terminal worked, a push from a program
+did not - the shell of the terminal is an MSYS process, a program is
+not.
+
+The way out: the credential manager **is** a program and does not need
+a shell.  `publish.py` asks it directly (`git-credential-manager get`)
+and hands the account to git as an `extraheader` for that one push.
+The token is never written to a file and never printed.
+
+The commands themselves go through a small batch file - a message with
+spaces comes apart in the quoting of `cmd /c`.
+
+## What is on GitHub
+
+<https://github.com/0xHasan97/project-mia> - 6959 files on `main`:
+
+```
+the source of Mia      core/ ui/ handlers/ integrations/ voice/ plugins/ tests/ tools/ assets/
+the launchers          mia.py mia_app.py Run Mia.bat Setup Mia.bat
+the REA server         rea/ (without node_modules), MIT, with its licence
+the front page         README.md INSTALL.md LICENSE .gitignore
+```
+
+and **not**: the keys, the chats, the memory, the measurements, the
+virtual environment, the node packages and the 3D models of the
+bundles (their licences allow personal use only).
+
+## The tests
+
+```
+test_suite.py          -> 313/313   (the project, with the models)
+tests/verify_all.py    -> 21/21
+tests/e2e_sweep.py     -> OK all 20 pages are clean
+```
