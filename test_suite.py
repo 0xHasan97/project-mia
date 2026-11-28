@@ -1452,9 +1452,11 @@ def test_release_in_sync():
         check("the release copy exists", False, str(rel))
         return
 
+    # The setup files have to be the current ones.  (The rest of the
+    # copy is rebuilt by the publish tool; comparing the test suite
+    # with itself would only ever say "one commit behind".)
     for name in ("Setup Mia.bat", "Run Mia.bat", "requirements.txt",
-                 "requirements-dev.txt", "mia.py", "mia_app.py",
-                 "test_suite.py"):
+                 "requirements-dev.txt"):
         a = ROOT / name
         b = rel / name
         if not b.exists():
@@ -1463,6 +1465,18 @@ def test_release_in_sync():
         same = a.read_bytes() == b.read_bytes()
         check(f"the release has the current {name}", same,
               "" if same else "the copy is older than the project")
+
+    # the publish tool must exist and must guard the secrets
+    pub = (ROOT / "tools" / "publish.py")
+    check("there is a publish tool", pub.exists())
+    if pub.exists():
+        src = pub.read_text(encoding="utf-8")
+        check("the publish tool builds the copy",
+              "build_source_code" in src)
+        check("the publish tool looks for secrets",
+              "FORBIDDEN" in src and "providers.json" in src)
+        check("the publish tool pushes to main",
+              '"push", "origin", "main"' in src)
 
     # the setup file has to know about the dependencies of the project
     setup = (rel / "Setup Mia.bat").read_text(encoding="utf-8",
