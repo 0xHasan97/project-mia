@@ -166,7 +166,7 @@ def _credential() -> tuple[str, str] | None:
 
 def _push(extra: list[str] | None = None) -> tuple[int, str]:
     """Push and return the exit code and the output."""
-    args = ["git"] + (extra or []) + ["push", "origin", "main"]
+    args = (extra or []) + ["push", "origin", "main"]
     comspec = os.environ.get("COMSPEC", "cmd.exe")
     tmp = ROOT / ".publish-cmd.cmd"
     tmp.write_text("@echo off\r\ngit " + " ".join(args) + "\r\n",
