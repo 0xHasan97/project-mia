@@ -62,10 +62,30 @@ def clean_env() -> dict:
 
 
 def run(args: list[str], cwd: Path = ROOT, check: bool = True) -> str:
-    """Run a command and return its output."""
-    proc = subprocess.run(args, cwd=str(cwd), capture_output=True,
-                          text=True, encoding="utf-8", errors="replace",
-                          env=clean_env())
+    """Run a command and return its output.
+
+    Git is started through the Windows shell.  Git runs its credential
+    helper through "sh", and that shell only starts when the caller is
+    a shell itself - from a program it fails with
+    "NtCreateDirectoryObject" and the push stops at the password.
+
+    The command goes into a small batch file: a message with spaces
+    would be cut into pieces by the quoting of "cmd /c".
+    """
+    comspec = os.environ.get("COMSPEC", "cmd.exe")
+    line = " ".join(f'"{a}"' if " " in a else a for a in args)
+    tmp = ROOT / ".publish-cmd.cmd"
+    tmp.write_text("@echo off\r\n" + line + "\r\n", encoding="utf-8")
+    try:
+        proc = subprocess.run([comspec, "/d", "/c", str(tmp)], cwd=str(cwd),
+                              capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
+                              env=clean_env())
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
     out = (proc.stdout or "") + (proc.stderr or "")
     if check and proc.returncode != 0:
         print(out)
