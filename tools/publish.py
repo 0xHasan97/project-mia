@@ -169,7 +169,8 @@ def _push(extra: list[str] | None = None) -> tuple[int, str]:
     args = (extra or []) + ["push", "origin", "main"]
     comspec = os.environ.get("COMSPEC", "cmd.exe")
     tmp = ROOT / ".publish-cmd.cmd"
-    tmp.write_text("@echo off\r\ngit " + " ".join(args) + "\r\n",
+    line = " ".join(f'"{a}"' if " " in a else a for a in args)
+    tmp.write_text("@echo off\r\ngit " + line + "\r\n",
                    encoding="utf-8")
     try:
         proc = subprocess.run([comspec, "/d", "/c", str(tmp)], cwd=str(DEST),
