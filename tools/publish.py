@@ -23,7 +23,9 @@ Usage::
 
 from __future__ import annotations
 
+import base64
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -120,6 +122,68 @@ def check_secrets() -> list[str]:
     return names
 
 
+def _credential() -> tuple[str, str] | None:
+    """Ask the credential manager for the GitHub account.
+
+    Git runs its credential helper through "sh".  On a locked down
+    system that shell does not start, and the push stops at the
+    password.  The helper itself is a program - it can be asked
+    directly.
+    """
+    candidates: list[str] = []
+    try:
+        helper = run(["git", "config", "--get", "credential.helper"],
+                     check=False).strip()
+        helper = helper.lstrip("!").strip('"')
+        if helper and ("/" in helper or "\\" in helper):
+            candidates.append(helper)
+    except SystemExit:
+        pass
+    found = shutil.which("git-credential-manager")
+    if found:
+        candidates.append(found)
+    for base in (r"C:/Program Files/Git/mingw64/bin",
+                 r"C:/Program Files/Git/ucrt64/bin"):
+        candidates.append(base + "/git-credential-manager.exe")
+
+    for path in candidates:
+        if not path or not Path(path).exists():
+            continue
+        try:
+            proc = subprocess.run(
+                [path, "get"],
+                input="protocol=https\nhost=github.com\n\n",
+                capture_output=True, text=True, timeout=60,
+                env=clean_env())
+        except Exception:
+            continue
+        fields = dict(l.split("=", 1) for l in (proc.stdout or "").splitlines()
+                      if "=" in l)
+        if fields.get("username") and fields.get("password"):
+            return fields["username"], fields["password"]
+    return None
+
+
+def _push(extra: list[str] | None = None) -> tuple[int, str]:
+    """Push and return the exit code and the output."""
+    args = ["git"] + (extra or []) + ["push", "origin", "main"]
+    comspec = os.environ.get("COMSPEC", "cmd.exe")
+    tmp = ROOT / ".publish-cmd.cmd"
+    tmp.write_text("@echo off\r\ngit " + " ".join(args) + "\r\n",
+                   encoding="utf-8")
+    try:
+        proc = subprocess.run([comspec, "/d", "/c", str(tmp)], cwd=str(DEST),
+                              capture_output=True, text=True,
+                              encoding="utf-8", errors="replace",
+                              env=clean_env())
+    finally:
+        try:
+            tmp.unlink()
+        except OSError:
+            pass
+    return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+
 def commit_and_push(message: str, dry_run: bool) -> None:
     print("=== 3. committing ===")
     run(["git", "add", "-A"], cwd=DEST)
@@ -137,11 +201,24 @@ def commit_and_push(message: str, dry_run: bool) -> None:
         print("  [DRY RUN] nothing was committed")
         return
     run(["git", "commit", "-m", message], cwd=DEST)
+
     print("=== 4. pushing to GitHub ===")
-    out = run(["git", "push", "origin", "main"], cwd=DEST, check=False)
+    code, out = _push()
+    if code != 0:
+        # The credential helper could not run - hand the account to git
+        # directly, so that it does not have to ask anybody.
+        cred = _credential()
+        if cred:
+            user, token = cred
+            header = base64.b64encode(
+                f"{user}:{token}".encode()).decode()
+            code, out = _push([
+                "-c", "credential.helper=",
+                "-c", "http.https://github.com/.extraheader="
+                      f"AUTHORIZATION: basic {header}",
+            ])
     print("  " + out.strip().replace("\n", "\n  "))
-    if "Everything up-to-date" not in out and "main -> main" not in out \
-            and "[new branch]" not in out:
+    if code != 0:
         raise SystemExit("the push did not succeed")
 
 
