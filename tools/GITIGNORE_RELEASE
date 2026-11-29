@@ -28,7 +28,10 @@ data/insights.jsonl
 data/mia_memory.db*
 data/prompts.json
 data/automations.json
+data/automation_runs.json
 data/projects.json
+data/mcp_servers.json
+data/knowledge.db*
 data/gallery/
 data/voices/
 data/*.tmp

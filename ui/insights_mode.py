@@ -99,7 +99,11 @@ def render():
         model = r.get("model") or "?"
         chars = int(r.get("chars") or 0)
         if r.get("error"):
-            st.error(f"❌ {_fmt(secs)} · {model} · {r.get('error')}")
+            # A model that did not answer is a normal thing - it is
+            # shown as a line, not as a red alarm in the face of the
+            # user.
+            st.caption(f"↩️ {_fmt(secs)} · {model} · did not answer "
+                       f"({str(r.get('error'))[:90]})")
         else:
             st.caption(f"✅ {_fmt(secs)} · {model} · {chars:,} characters "
                        f"· {r.get('t', '')}")

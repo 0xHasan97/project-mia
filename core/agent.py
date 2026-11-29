@@ -230,6 +230,15 @@ def build_agent(prompt, temperature=0.7, model=None, enable_search=True, active_
         tools.append(tool_objects["rea_search"])
         tools.append(tool_objects["rea_doctor"])
 
+    # The MCP servers of the user - their tools belong to Mia too.
+    try:
+        from core import mcp as mcp_mod
+        extra = mcp_mod.all_tools()
+        if extra:
+            tools.extend(extra)
+    except Exception:
+        pass
+
     return create_react_agent(build_llm(temperature, model),
                               tools=tools, prompt=prompt,
                               checkpointer=_get_memory())

@@ -132,8 +132,11 @@ def main():
         # ---- the context meter in the chat ------------------------
         open_mode(page, "✎  Chat", "Talk")
         page.wait_for_timeout(1500)
-        note("How can I help you today?" in page.evaluate(
-            "() => document.body.innerText"), "the chat page is back")
+        # The chat is the chat - it does not have to be empty, so the
+        # hero is not always there.
+        note(page.evaluate("() => !!document.getElementById('mia-input')"
+                           " && !!document.getElementById('mia-pill')"),
+             "the chat page is back")
 
         # ---- the command palette ------------------------------------
         page.click("#mia-input")

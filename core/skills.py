@@ -1520,3 +1520,18 @@ def get_default_settings(skill_id: str, base_settings: Optional[AgentSettings] =
     """Get default settings for a skill."""
     mgr = get_skills_manager()
     return mgr.get_settings_for_skill(skill_id, base_settings)
+
+def export_skills_json() -> str:
+    """All the skills as one JSON string - ready to be sent or saved.
+
+    The same format that :meth:`SkillsManager.import_json` reads, so a
+    file that comes from somebody else works too.
+    """
+    mgr = get_skills_manager()
+    skills = [s.to_dict() for s in mgr.list_skills()]
+    return json.dumps({
+        "version": "1.0.0",
+        "generated_at": datetime.now().isoformat(),
+        "skills_count": len(skills),
+        "skills": skills,
+    }, indent=2, ensure_ascii=False)

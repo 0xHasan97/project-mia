@@ -93,6 +93,36 @@ def projects(agent):
             except Exception as e: st.error(str(e))
     with c2:
         st.subheader("Actions")
+        # --- the memory of the project ---
+        st.markdown("##### 🧠 Memory")
+        st.caption("What every chat of this project knows.")
+        for fact in proj_mod.facts(current):
+            c_f, c_x = st.columns([4, 1])
+            with c_f:
+                st.write(fact)
+            with c_x:
+                if st.button("🗑️", key=f"rm_fact_{current}_{fact[:12]}"):
+                    proj_mod.remove_fact(current, fact)
+                    proj_mod.index_project(current)
+                    st.rerun()
+        with st.form(f"add_fact_{current}", clear_on_submit=True):
+            new_fact = st.text_input("Add a fact",
+                                     placeholder="The deadline is the 15th")
+            if st.form_submit_button("Remember it"):
+                if new_fact.strip():
+                    proj_mod.add_fact(current, new_fact.strip())
+                    proj_mod.index_project(current)
+                    st.rerun()
+        if st.button("🧠 Let Mia know it all", width="stretch",
+                     key=f"tell_proj_{current}"):
+            from ui.chat import stream_reply
+            ctx = proj_mod.context_block(current)
+            if ctx:
+                stream_reply(agent, "What do you know about this project?",
+                             extra_context=ctx)
+                st.session_state["mode_radio"] = "✎  Chat"
+                st.rerun()
+        st.divider()
         if st.button("💬 New chat in project", width="stretch"):
             cid = state_mod.new_conv(st)
             proj_mod.add_chat(current, cid)
@@ -111,19 +141,76 @@ def projects(agent):
 
 def automations(agent):
     st.markdown("### 🕒 Automations")
-    st.caption("Saved templates you can run in one click.")
+    st.caption("Tasks Mia can do for you - by hand, or on a schedule.")
+
+    # The scheduler does the work in the background.
+    from core import scheduler
+    if scheduler.start():
+        pass
+
     with st.expander("➕ New automation"):
         with st.form("new_auto", clear_on_submit=True):
             name = st.text_input("Name", placeholder="Translate to French")
             icon = st.text_input("Icon", value="⚙️", max_chars=4)
             tpl = st.text_area("Template (use {variable})")
+            trigger = st.selectbox("Runs", ["manual", "every", "daily",
+                                            "weekly"],
+                                   index=0,
+                                   help="manual = only with the button. "
+                                        "every = every N minutes. "
+                                        "daily = every day at a time. "
+                                        "weekly = one day of the week.")
+            schedule = st.text_input(
+                "Schedule", placeholder="every 30 min  |  daily at 09:00  |  "
+                                        "weekly on monday at 09:00",
+                disabled=(trigger == "manual"))
             if st.form_submit_button("Save") and name.strip() and tpl.strip():
-                auto_mod.add(name.strip(), tpl.strip(), (icon or "⚙️").strip())
+                auto_mod.add(name.strip(), tpl.strip(), (icon or "⚙️").strip(),
+                             trigger=trigger, schedule=schedule.strip())
                 st.rerun()
-    for item in auto_mod.load():
+
+    items = auto_mod.load()
+    for item in items:
         uid = item.get('id', item['name'])
-        with st.expander(f"{item['icon']}  {item['name']}"):
+        trigger = (item.get("trigger") or "manual").lower()
+        nxt = auto_mod.next_run(item)
+        head = f"{item['icon']}  {item['name']}"
+        if trigger != "manual" and item.get("enabled"):
+            head += f"  ⏰ {nxt.strftime('%d.%m. %H:%M') if nxt else '—'}"
+        with st.expander(head):
             st.code(item["template"], language=None)
+
+            # --- the trigger ---
+            c1, c2 = st.columns([2, 3])
+            with c1:
+                new_trigger = st.selectbox(
+                    "Runs", ["manual", "every", "daily", "weekly"],
+                    index=["manual", "every", "daily", "weekly"].index(trigger)
+                    if trigger in ("manual", "every", "daily", "weekly") else 0,
+                    key=f"tr_{uid}", label_visibility="collapsed")
+            with c2:
+                new_schedule = st.text_input(
+                    "Schedule", value=item.get("schedule", ""),
+                    key=f"sch_{uid}", label_visibility="collapsed",
+                    disabled=(new_trigger == "manual"),
+                    placeholder="every 30 min | daily at 09:00")
+            c3, c4 = st.columns([2, 3])
+            with c3:
+                if st.button("💾 Save the trigger", key=f"sv_{uid}"):
+                    auto_mod.set_trigger(uid, new_trigger,
+                                         new_schedule.strip())
+                    st.rerun()
+            with c4:
+                if trigger != "manual":
+                    on = st.toggle("On", value=bool(item.get("enabled")),
+                                   key=f"on_{uid}")
+                    if on != bool(item.get("enabled")):
+                        auto_mod.set_enabled(uid, on)
+                        st.rerun()
+            if item.get("last_run"):
+                st.caption(f"last run: {item['last_run']}")
+
+            # --- the variables ---
             values = {}
             for v in item["variables"]:
                 values[v] = st.text_area(v.capitalize(),
@@ -139,6 +226,20 @@ def automations(agent):
             with c2:
                 if st.button("🗑️ Delete", key=f"rm_auto_{uid}"):
                     auto_mod.remove_by_id(uid); st.rerun()
+
+    # --- what Mia did on her own ---
+    runs = auto_mod.load_runs(limit=20)
+    if runs:
+        st.markdown("#### 📥 What Mia did on her own")
+        for r in runs:
+            with st.expander(f"{r.get('icon', '⚙️')}  {r.get('name', '')}  "
+                             f"—  {r.get('t', '')[:16].replace('T', ' ')}"):
+                if r.get("error"):
+                    st.error(r["error"])
+                st.markdown(r.get("answer") or "_(no answer)_")
+        if st.button("🧹 Clear the list", key="clear_runs"):
+            auto_mod.clear_runs()
+            st.rerun()
 
 
 def image_compare():

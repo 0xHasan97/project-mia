@@ -102,7 +102,6 @@ browser suite drives the real pages with Playwright.
 | `core/` | the brain, the agent, the memory, the state, the voice, the skills |
 | `ui/` | the pages |
 | `handlers/`, `integrations/` | PDF, email, web pages, YouTube |
-| `voice/` | the wake word |
 | `plugins/` | your own plugins (put them here) |
 | `tools/` | `prepare_avatars.py` (models), `build_source_code.py` (this folder) |
 | `tests/` | the browser tests |

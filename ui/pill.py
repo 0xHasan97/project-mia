@@ -128,6 +128,22 @@ body.mia-pill-on .stChatInput {
     visibility: visible !important;
     opacity: 1 !important;
 }
+/* A file is dragged over the chat bar. */
+#mia-pill.dropping {
+    border-color: #4D6BFE !important;
+    box-shadow: 0 0 0 2px rgba(77, 107, 254, 0.35),
+                0 10px 30px -14px rgba(0, 0, 0, 0.5) !important;
+}
+/* The microphone while it records. */
+#mia-mic.rec {
+    color: #F87171 !important;
+    background: rgba(248, 113, 113, 0.14) !important;
+    animation: miaRec 1.2s ease-in-out infinite;
+}
+@keyframes miaRec {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(248, 113, 113, 0.45); }
+    50% { box-shadow: 0 0 0 7px rgba(248, 113, 113, 0); }
+}
 .mia-spacer { flex: 1; min-width: 8px; }
 .mia-text {
     color: #a8a8ae; font-size: 12.5px; padding: 4px 10px;
@@ -249,7 +265,7 @@ PILL_MARKUP = """
         <button class="mia-btn" id="mia-skills" title="Skills" aria-label="Open skills menu">🧰</button>
         <div class="mia-spacer"></div>
         <div class="mia-text" id="mia-speed" role="button" tabindex="0" title="Response speed">Fast \u25BE</div>
-        <button class="mia-btn" id="mia-mic" title="Voice mode" aria-label="Switch to voice mode">\U0001F3A4</button>
+        <button class="mia-btn" id="mia-mic" title="Dictate" aria-label="Dictate to Mia">\U0001F3A4</button>
         <button class="mia-submit" id="mia-submit" title="Send" aria-label="Send message">\u2191</button>
     </div>
 </div>
@@ -748,14 +764,158 @@ PILL_JS = r"""
         });
     }
 
-    // --- Mic (voice mode) ---
-    // The dedicated Voice page is gone (Round 24); the microphone
-    // opens the live call, where Mia really listens and talks back.
+    // --- Attach a file by pasting or dropping it ---
+    // The file uploader of Streamlit is a real input; the files of the
+    // clipboard or of a drop can be handed to it directly.
+    function attachFiles(files) {
+        if (!files || !files.length) { return false; }
+        var input = doc.querySelector(
+            '[data-testid="stFileUploader"] input[type=file]');
+        if (!input) {
+            show("The attachment is not ready yet.");
+            return false;
+        }
+        try {
+            var dt = new DataTransfer();
+            for (var i = 0; i < files.length; i++) {
+                dt.items.add(files[i]);
+            }
+            input.files = dt.files;
+            input.dispatchEvent(new Event("change", {bubbles: true}));
+            show(files.length + " file(s) attached");
+            return true;
+        } catch (e) {
+            show("The file could not be attached.");
+            return false;
+        }
+    }
+
+    if (doc.defaultView && doc.defaultView.__miaAttachWired !== true) {
+        doc.defaultView.__miaAttachWired = true;
+        doc.addEventListener("paste", function (e) {
+            var dt = e.clipboardData;
+            if (dt && dt.files && dt.files.length) {
+                attachFiles(dt.files);
+                e.preventDefault();
+            }
+        }, true);
+        var pillEl = doc.getElementById("mia-pill");
+        if (pillEl) {
+            ["dragenter", "dragover"].forEach(function (name) {
+                pillEl.addEventListener(name, function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    pillEl.classList.add("dropping");
+                });
+            });
+            ["dragleave", "drop"].forEach(function (name) {
+                pillEl.addEventListener(name, function (e) {
+                    e.preventDefault();
+                    e.stopPropagation();
+                    pillEl.classList.remove("dropping");
+                });
+            });
+            pillEl.addEventListener("drop", function (e) {
+                var dt = e.dataTransfer;
+                if (dt && dt.files && dt.files.length) {
+                    attachFiles(dt.files);
+                }
+            });
+        }
+    }
+
+    // --- Mic (dictation) ---
+    // The dedicated Voice page is gone (Round 24).  The microphone in
+    // the chat bar now dictates: the browser records a snippet, the
+    // server turns it into text and Mia types it into the chat box.
+    // The live call lives in the sidebar (Talk -> Live Call).
+    var recording = false;
+    var recorder = null;
+    var chunks = [];
+
+    function stopRecording() {
+        try {
+            if (recorder && recorder.state !== "inactive") {
+                recorder.stop();
+            }
+        } catch (e) {}
+    }
+
+    function setRecording(on) {
+        recording = on;
+        if (micBtn) {
+            micBtn.classList.toggle("rec", on);
+            micBtn.setAttribute("aria-pressed", on ? "true" : "false");
+            micBtn.title = on ? "Stop the recording" : "Dictate";
+        }
+    }
+
+    async function sendAudio(blob) {
+        show("Mia is writing it down…");
+        try {
+            var res = await fetch("/_mia/transcribe", {
+                method: "POST",
+                body: blob,
+                headers: {"Content-Type": "application/octet-stream"}
+            });
+            var data = await res.json();
+            var text = (data && data.text) || "";
+            if (text) {
+                var el = doc.getElementById("mia-input");
+                if (el) {
+                    el.value = (el.value ? el.value + " " : "") + text;
+                    el.dispatchEvent(new Event("input", {bubbles: true}));
+                    el.focus();
+                }
+                show("Written down ✓");
+            } else {
+                show((data && data.error) ? String(data.error).slice(0, 60)
+                                          : "I could not hear that.");
+            }
+        } catch (e) {
+            show("The microphone is not available.");
+        }
+    }
+
     if (micBtn) {
         micBtn.addEventListener("click", function () {
-            switchMode("\uD83C\uDFA7  Live Call");
+            if (recording) {
+                stopRecording();
+                setRecording(false);
+                return;
+            }
+            if (!navigator.mediaDevices
+                || !navigator.mediaDevices.getUserMedia) {
+                show("This browser cannot record.");
+                return;
+            }
+            navigator.mediaDevices.getUserMedia({audio: true})
+                .then(function (stream) {
+                    chunks = [];
+                    recorder = new MediaRecorder(stream);
+                    recorder.ondataavailable = function (e) {
+                        if (e.data && e.data.size) chunks.push(e.data);
+                    };
+                    recorder.onstop = function () {
+                        try {
+                            stream.getTracks().forEach(function (t) {
+                                t.stop();
+                            });
+                        } catch (e) {}
+                        if (!chunks.length) {
+                            show("Nothing was recorded.");
+                            return;
+                        }
+                        sendAudio(new Blob(chunks, {type: "audio/webm"}));
+                    };
+                    recorder.start();
+                    setRecording(true);
+                    show("Recording… click again to stop.");
+                })
+                .catch(function () {
+                    show("The microphone was not allowed.");
+                });
         });
-        console.log("[mia] skillsBtn click listener attached");
     }
 
     // --- Skills menu ---

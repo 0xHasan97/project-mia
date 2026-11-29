@@ -333,20 +333,6 @@ def test_handlers():
 
 
 # ----------------------------------------------------------------------
-# 10. Wake word
-# ----------------------------------------------------------------------
-def test_wake_word():
-    section("WAKE WORD")
-    from voice import wake_word
-
-    wake_word._status["state"] = "starting"
-    wake_word.stop()
-    check("stop() also cancels a starting listener",
-          wake_word._status["state"] == "stopped")
-    wake_word._status["state"] = "stopped"
-
-
-# ----------------------------------------------------------------------
 # 11. REA client / MCP bridge
 # ----------------------------------------------------------------------
 def test_rea():
@@ -669,8 +655,11 @@ def test_avatar():
           str(bad[:5]))
 
     payload = av.payload()
-    check("the avatar loads three.js from the CDN",
-          av.THREE_URL in payload and "unpkg.com/three" in av.THREE_URL)
+    check("the avatar loads three.js",
+          av.THREE_URL in payload and "MIA_THREE_URL" in payload)
+    check("three.js comes with Mia, the CDN is the fallback",
+          av.THREE_URL.startswith("/_mia/assets/three")
+          and "unpkg.com/three" in av.THREE_CDN_URL)
     check("three.js is loaded as a module",
           "three.module.js" in av.THREE_URL and "import(" in av.SCENE_JS)
     check("the page and the loader share one three.js",
@@ -864,6 +853,194 @@ def test_voice_pages_removed():
           '"/voice"' not in chat_src and "/voice" not in pill_src)
     check("the dead handler is gone",
           not (ROOT / "handlers" / "voice.py").exists())
+
+
+def test_task_router():
+    """Mia picks the model that fits the question."""
+    section("TASK ROUTER")
+    from core import router
+    from core.capability_selector import TaskType
+
+    # --- the task of a message ---
+    check("a hello is a chat",
+          router.classify("Hello, how are you?") is TaskType.GENERAL)
+    check("code is code",
+          router.classify("Write a python function to sort a list")
+          is TaskType.CODE_GENERATION)
+    check("a question about code is a chat",
+          router.classify("What does this code do?")
+          is TaskType.DOCUMENTATION)
+    check("a security question is security",
+          router.classify("Check this for malware")
+          is TaskType.SECURITY)
+    check("a picture is a picture",
+          router.classify("What is in this image?", has_image=True)
+          is TaskType.ANALYSIS)
+
+    # --- the tier of a model ---
+    check("the name of a model is read in parts",
+          router.model_tier("gemini-3.5-flash-lite") == "fast"
+          and router.model_tier("gemini-3.8-flash") == "mid"
+          and router.model_tier("gemma-4-31b-it") == "strong")
+    check("gemini is not a mini model",
+          router.model_tier("gemini-3.8-flash") != "fast")
+
+    # --- the choice ---
+    cfg = {"providers": {"gemini": {
+        "key": "k", "enabled": True,
+        "models": ["gemini-3.5-flash-lite", "gemini-3.8-flash",
+                   "gemma-4-31b-it"]}}}
+    chat = router.pick("hello there", cfg=cfg, measured={})
+    code = router.pick("write a python function to sort a list",
+                        cfg=cfg, measured={})
+    check("a chat goes to the fast model",
+          chat and chat.tier == "fast", chat.name if chat else "none")
+    check("code goes to the strong model",
+          code and code.tier == "strong", code.name if code else "none")
+
+    # --- what Mia measured counts ---
+    measured = {"gemini::gemma-4-31b-it": {"seconds": 0.0, "errors": 2,
+                                           "calls": 2}}
+    after = router.pick("write a python function to sort a list",
+                        cfg=cfg, measured=measured)
+    check("a model that failed loses the question",
+          after and after.tier != "strong",
+          after.name if after else "none")
+
+    # --- the router is only used when no model is pinned ---
+    from core import brain
+    r = brain.build_llm(0.7, "auto")
+    check("without a pinned model Mia routes",
+          type(r).__name__ == "_TaskRouter", type(r).__name__)
+    check("the router knows the models",
+          bool(getattr(r, "models", None)))
+    check("a speech model is never asked to chat",
+          all(c.tier != "special" for _l, c in r.models))
+
+    # --- the answer says which model answered ---
+    msg_src = (ROOT / "ui" / "message.py").read_text(encoding="utf-8")
+    chat_src = (ROOT / "ui" / "chat.py").read_text(encoding="utf-8")
+    check("the answer shows the model",
+          "mia-answer-meta" in msg_src and "answer_meta" in chat_src)
+    check("the model is saved with the answer",
+          "meta=answer_meta" in chat_src)
+
+
+def test_new_capabilities():
+    """Everything that came with the tiers: the automations that run,
+    the knowledge of the files and the chats, the MCP client, the team,
+    the light theme, the dictation, the app as an app."""
+    section("THE NEW CAPABILITIES")
+
+    # --- the automations that run by themselves ---
+    from core import automations as auto_mod
+    check("the schedule of an automation is read",
+          auto_mod.parse_schedule("every 30 min") == ("every", 30)
+          and auto_mod.parse_schedule("daily at 09:00") == ("daily", (9, 0))
+          and auto_mod.parse_schedule("weekly on monday at 07:30")
+          == ("weekly", ("monday", 7, 30)))
+    check("a schedule that means nothing is not run",
+          auto_mod.parse_schedule("junk") is None)
+    from datetime import datetime, timedelta
+    now = datetime(2026, 1, 5, 10, 0)
+    item = {"id": "x", "trigger": "every", "schedule": "every 30 min",
+            "enabled": True,
+            "last_run": (now - timedelta(minutes=10)).isoformat()}
+    check("the next run is known",
+          auto_mod.next_run(item, now) is not None)
+    check("an automation by hand never runs by itself",
+          auto_mod.next_run({"trigger": "manual", "enabled": True}, now)
+          is None)
+    due = {"id": "d", "trigger": "every", "schedule": "every 30 min",
+           "enabled": True,
+           "last_run": (now - timedelta(hours=2)).isoformat()}
+    check("the automations that are due are found",
+          [i["id"] for i in auto_mod.due([due], now)] == ["d"])
+    check("the scheduler exists",
+          (ROOT / "core" / "scheduler.py").exists())
+    sched = (ROOT / "core" / "scheduler.py").read_text(encoding="utf-8")
+    check("the scheduler runs in the background",
+          "threading.Thread" in sched and "run_due" in sched)
+
+    # --- the knowledge of the files and the chats ---
+    from core import knowledge as know_mod
+    pieces = know_mod.chunk_text("word " * 900)
+    check("a long text is cut into pieces", len(pieces) > 1)
+    check("the pieces have the text", "word" in pieces[0])
+    check("the vector has a size", len(know_mod._hash_vec("hello")) > 0)
+    check("the knowledge counts itself",
+          "chunks" in know_mod.stats())
+    check("the chats are indexed too",
+          "index_chat" in (ROOT / "core" / "knowledge.py").read_text(
+              encoding="utf-8"))
+
+    # --- the MCP client ---
+    from core import mcp as mcp_mod
+    check("the MCP servers can be added and removed",
+          callable(mcp_mod.add_server) and callable(mcp_mod.remove_server))
+    check("the MCP bridge is a real class",
+          hasattr(mcp_mod, "McpBridge"))
+    check("the tools of every server are collected",
+          callable(mcp_mod.all_tools))
+    agent_src = (ROOT / "core" / "agent.py").read_text(encoding="utf-8")
+    check("the tools of the MCP servers belong to Mia",
+          "mcp_mod.all_tools()" in agent_src)
+
+    # --- the team ---
+    check("the team module exists", (ROOT / "core" / "team.py").exists())
+    team_src = (ROOT / "core" / "team.py").read_text(encoding="utf-8")
+    check("the team works in parallel",
+          "ThreadPoolExecutor" in team_src)
+    chat_src = (ROOT / "ui" / "chat.py").read_text(encoding="utf-8")
+    check("the team is a command of the chat", "/team" in chat_src)
+
+    # --- the light theme ---
+    check("the light theme exists", (ROOT / "ui" / "light.py").exists())
+    light = (ROOT / "ui" / "light.py").read_text(encoding="utf-8")
+    check("the light theme is a style block",
+          "<style>" in light and "</style>" in light)
+    check("the light theme is a choice in the settings",
+          "light_theme" in (ROOT / "ui" / "settings.py").read_text(
+              encoding="utf-8"))
+
+    # --- the dictation ---
+    app_src = (ROOT / "mia_app.py").read_text(encoding="utf-8")
+    check("the server can write down what was said",
+          "/_mia/transcribe" in app_src and "transcribe_audio" in app_src)
+    pill_src = (ROOT / "ui" / "pill.py").read_text(encoding="utf-8")
+    check("the microphone records", "getUserMedia" in pill_src
+          and "MediaRecorder" in pill_src)
+    check("the microphone is not the live call any more",
+          "switchMode(\"\\uD83C\\uDFA7  Live Call\")" not in pill_src)
+
+    # --- the files may be pasted and dropped ---
+    check("a file can be pasted into the chat",
+          "attachFiles" in pill_src and "paste" in pill_src)
+    check("a file can be dropped on the chat",
+          "drop" in pill_src and "DataTransfer" in pill_src)
+
+    # --- Mia as an app ---
+    check("there is a manifest", (ROOT / "static" / "manifest.json").exists())
+    check("there is a service worker", (ROOT / "static" / "sw.js").exists())
+    check("the icon of the app is there",
+          (ROOT / "static" / "icon-192.png").exists())
+
+    # --- three.js comes with Mia ---
+    check("three.js is in the house",
+          (ROOT / "assets" / "three" / "build" / "three.module.js").exists())
+    av = (ROOT / "ui" / "avatar.py").read_text(encoding="utf-8")
+    check("the avatar uses the local three.js",
+          "/_mia/assets/three" in av)
+    check("the CDN is still there for the fallback",
+          "unpkg.com" in av)
+
+    # --- the wake word is gone ---
+    check("the wake word is gone",
+          not (ROOT / "voice").exists()
+          and not (ROOT / "ui" / "voice_wake.py").exists())
+    check("nothing calls the wake word",
+          "wake_word" not in (ROOT / "ui" / "sidebar.py").read_text(
+              encoding="utf-8"))
 
 
 def test_chat_layout():
@@ -1725,6 +1902,8 @@ def main() -> int:
         test_live_call_hangup,
         test_voice_pages_removed,
         test_chat_layout,
+        test_new_capabilities,
+        test_task_router,
         test_model_library,
         test_look_page,
         test_state_traps,
@@ -1746,7 +1925,6 @@ def main() -> int:
         test_security_scanner,
         test_capability_selector,
         test_handlers,
-        test_wake_word,
         test_rea,
         test_rea_mcp_live,
         test_config,

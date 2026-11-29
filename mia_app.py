@@ -71,6 +71,9 @@ SCRIPT = str(ROOT / "ui" / "app.py")
 #: The folder with the 3D models the avatar can wear.
 MODELS_DIR = ROOT / "models" / "avatars"
 ASSETS_DIR = ROOT / "assets"
+#: The manifest, the icons and the service worker - Mia can be
+#: installed as an app.
+STATIC_DIR = ROOT / "static"
 
 UPSTREAM_URL = (
     "wss://generativelanguage.googleapis.com/ws/"
@@ -89,6 +92,29 @@ async def live_config(request: Request) -> JSONResponse:
         "available": live_call.is_available(),
         "model": live_call.LIVE_MODEL,
     })
+
+
+async def transcribe(request: Request) -> JSONResponse:
+    """Turn a recording of the browser into text.
+
+    The chat bar can dictate: the browser records a small snippet and
+    sends it here, and Mia types it into the chat box.
+    """
+    try:
+        body = await request.body()
+    except Exception:
+        body = b""
+    if not body:
+        return JSONResponse({"text": "", "error": "no audio"}, status_code=400)
+    try:
+        from core.handlers import transcribe_audio
+        text = transcribe_audio(body)
+    except Exception as e:  # noqa: BLE001
+        msg = str(e)
+        if "GROQ_API_KEY" in msg:
+            msg = "Dictation needs a Groq key (Settings > Providers)."
+        return JSONResponse({"text": "", "error": msg[:300]}, status_code=200)
+    return JSONResponse({"text": text or ""})
 
 
 async def avatar_state(request: Request) -> JSONResponse:
@@ -234,6 +260,7 @@ app = st.App(
     routes=[
         Route("/_mia/live_config", live_config, methods=["GET"]),
         Route("/_mia/avatar_state", avatar_state, methods=["GET"]),
+        Route("/_mia/transcribe", transcribe, methods=["POST"]),
         # The 3D models (MMD .pmx + textures) that Mia can wear.
         Mount("/_mia/models",
               app=_ModelFiles(directory=str(MODELS_DIR), check_dir=False)),
@@ -244,6 +271,8 @@ app = st.App(
         # font ourselves makes the icons work everywhere.
         Mount("/_mia/assets",
               app=_ModelFiles(directory=str(ASSETS_DIR), check_dir=False)),
+        Mount("/_mia/static",
+              app=_ModelFiles(directory=str(STATIC_DIR), check_dir=False)),
         WebSocketRoute("/_mia/live_ws", live_ws),
     ],
 )

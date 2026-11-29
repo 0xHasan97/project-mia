@@ -2910,3 +2910,91 @@ chat of Kimi:
 * `test_suite.py` - the new group `test_chat_layout` (329/329).
 * The copy button puts the answer into the clipboard, and the like
   button turns blue and stays blue after the re-run.
+
+
+---
+
+## Round 28 - the wake word is gone, and Mia gets a lot smarter
+
+The wake word ("hey jarvis") was taken out first: it needed a local
+model that was never installed, and the microphone of the chat bar
+pointed at a page that no longer existed.  Everything that follows is
+the rest of the plan - tier by tier, each part with its proof.
+
+### Tier 0 - what Mia already owned but never used
+
+| what | before | now |
+|---|---|---|
+| **the task router** | `core/capability_selector.py` was complete and **dead** - only the tests called it | `core/router.py` reads the message, works out the task (13 kinds) and picks the model that fits: a fast one for a chat, a strong one for code, a model that can see for a picture.  It learns from Mia's own records - a model that was slow or that failed loses the question. |
+| **the failover** | the chain of models was fixed at the start of the chat | the router tries the models **in the order that fits the question**, and the model that answered is written under the answer |
+| **the automations** | templates you had to run by hand | they have a trigger (`every 30 min`, `daily at 09:00`, `weekly on monday at 09:00`), a background thread runs them and the result lands in an inbox on the page |
+| **the models** | half of them were retired, and every request paid the timeout | **Settings -> Model -> Health of the models** asks every model whether it still answers and can throw the dead ones (404) away |
+
+### Tier 1 - the features that change the feel
+
+* **Mia knows your files.**  Every file that is attached is split into
+  pieces and put into a small SQLite database (`core/knowledge.py`).
+  The pieces that fit the question go into the prompt, and the answer
+  points at them: *"The gate code of the lab is 5150 [1]"* with the
+  sources under the answer.
+* **Mia remembers.**  Every exchange is indexed too.  In a **new**
+  chat, *"what is my favourite colour?"* is answered from a chat of
+  yesterday.
+* **The microphone dictates.**  The mic of the chat bar records a
+  snippet, the server writes it down (`/_mia/transcribe`) and Mia types
+  it into the box.  (The transcription needs a Groq key; without one
+  the button says so instead of pretending.)
+* **Paste and drop.**  A file that is pasted into the box or dropped
+  on the chat bar is attached, indexed and used.
+* **Artifacts.**  A fenced block that starts with ` ```artifact ` is
+  drawn in a box under the answer and runs there.
+* **The commands `/team` and `/remember`.**
+
+### Tier 2 - depth
+
+* **A general MCP client** (`core/mcp.py`): any MCP server, its tools
+  belong to Mia.  The REA server uses the same bridge now.
+* **A team of Mias** (`core/team.py`): the question is cut into parts,
+  the parts are answered **at the same time** in threads and the
+  answers are merged into one.
+* **The skills can be shared**: *Download the skills* gives a JSON file
+  that somebody else can import.
+* **A project has a memory**: the facts of a project belong to every
+  chat of it.
+
+### Tier 3 - the polish
+
+* **A light theme** (Settings -> Style -> Look) - the same glass on a
+  light background.
+* **Mia can be installed as an app**: a manifest, the icons and a
+  service worker (it only remembers Mia's own files).
+* **three.js comes with Mia** (`assets/three`, 2 MB).  The 3D avatar
+  therefore works **without a network**; the CDN is only the fallback.
+
+### What was wrong on the way
+
+* **three.js r171 is two files.**  `three.module.js` imports
+  `three.core.js` - only the first one was copied, and the avatar
+  failed with a 404.
+* **`st.markdown(css, unsafe_allow_html=True)` needs `<style>`.**
+  Without it Streamlit draws the CSS as **text** - in the middle of the
+  chat.
+* **Streamlit does not serve `./static`** (the app is a `st.App`, not
+  the normal server), so Mia serves `/static` herself.
+* **"gemini" contains "mini".**  The first version of the router called
+  every Gemini model the cheapest one.  The name is now read in parts.
+* **A model can be slow and still be the right one.**  The penalty for
+  a slow model was bigger than the difference between the tiers - the
+  code task wanted the beast, but the router gave it to the flash.
+
+### The proof
+
+* `test_suite.py` - **379/379** (the new groups: `test_task_router`,
+  `test_new_capabilities`).
+* `tests/verify_all.py` - **21/21**.
+* `tests/e2e_new.py` - **10/10** in the browser: the drop, the file
+  answer with its source, the memory of an old chat, the team, the
+  microphone, the light theme.
+* `tests/e2e_sweep.py` - all 20 pages clean; `e2e_modes`, `e2e_flows`,
+  `e2e_features`, `e2e_look`, `e2e_avatar`, `e2e_live`, `e2e_livecall`,
+  `e2e_chat_layout`, `test_pill` - all OK.

@@ -281,6 +281,16 @@ def render_skills_mode(agent=None):
         if st.button("📤 Export All Skills", width="stretch"):
             export_path = mgr.export_json()
             st.success(f"Exported to: {export_path}")
+        # The same skills as a file that can be sent to somebody else.
+        try:
+            from core.skills import export_skills_json
+            st.download_button("⬇️ Download the skills",
+                               export_skills_json(),
+                               file_name="mia-skills.json",
+                               mime="application/json",
+                               key="dl_skills")
+        except Exception:
+            pass
     with c2:
         uploaded = st.file_uploader("📥 Import Skills JSON", type=["json"], key="import_skills")
         if uploaded:

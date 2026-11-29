@@ -79,7 +79,6 @@ With Mia running, the browser tests check the pages themselves:
 | `core/` | the brain, the agent, the memory, the state, the voice, the skills |
 | `ui/` | the pages of Streamlit |
 | `handlers/`, `integrations/` | PDF, email, web pages, YouTube |
-| `voice/` | the wake word |
 | `plugins/` | the plugins - put them here, or in `plugins/_disabled` |
 | `models/avatars/` | the 3D characters that Mia can wear |
 | `assets/` | the icon font that Mia serves itself |

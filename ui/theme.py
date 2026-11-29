@@ -352,14 +352,12 @@ div[data-baseweb="popover"] {
 }
 
 /* ============================================================
-   PINNED + EXPORT + WAKE — all blue glow hover
+   PINNED + EXPORT — all blue glow hover
    ============================================================ */
 [data-testid="stSidebar"] [class*="st-key-pinned_"] button,
 [data-testid="stSidebar"] [class*="st-key-export_md"] button,
 [data-testid="stSidebar"] [class*="st-key-export_pdf_btn"] button,
 [data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button,
-[data-testid="stSidebar"] [class*="st-key-wake_start"] button,
-[data-testid="stSidebar"] [class*="st-key-wake_retry"] button {
     padding-left: 0.85rem !important;
     justify-content: flex-start !important;
     text-align: left !important;
@@ -403,8 +401,6 @@ div[data-baseweb="popover"] {
 [data-testid="stSidebar"] [class*="st-key-export_md"] button:hover,
 [data-testid="stSidebar"] [class*="st-key-export_pdf_btn"] button:hover,
 [data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button:hover,
-[data-testid="stSidebar"] [class*="st-key-wake_start"] button:hover,
-[data-testid="stSidebar"] [class*="st-key-wake_retry"] button:hover {
     background: #4D6BFE !important;
     border-color: #4D6BFE !important;
     color: #FFFFFF !important;
@@ -426,10 +422,6 @@ div[data-baseweb="popover"] {
 [data-testid="stSidebar"] [class*="st-key-export_pdf_btn"] button span,
 [data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button p,
 [data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button span,
-[data-testid="stSidebar"] [class*="st-key-wake_start"] button p,
-[data-testid="stSidebar"] [class*="st-key-wake_start"] button span,
-[data-testid="stSidebar"] [class*="st-key-wake_retry"] button p,
-[data-testid="stSidebar"] [class*="st-key-wake_retry"] button span {
     color: inherit !important;
     font-size: 0.86rem !important;
     text-align: inherit !important;
@@ -458,27 +450,6 @@ div[data-baseweb="popover"] {
         0 0 14px rgba(77, 107, 254, 0.30) !important;
 }
 
-/* Wake stop button — red */
-[class*="st-key-wake_stop"] button,
-[class*="st-key-wake_cancel"] button {
-    background: rgba(239, 68, 68, 0.15) !important;
-    border: 1px solid rgba(239, 68, 68, 0.4) !important;
-    color: #fca5a5 !important;
-    min-height: 36px !important;
-    border-radius: 8px !important;
-    font-size: 0.86rem !important;
-    justify-content: center !important;
-    text-align: center !important;
-}
-[class*="st-key-wake_stop"] button:hover,
-[class*="st-key-wake_cancel"] button:hover {
-    background: #F87171 !important;
-    border-color: #F87171 !important;
-    color: #fff !important;
-    box-shadow:
-        0 0 0 2px rgba(248, 113, 113, 0.35),
-        0 0 16px rgba(248, 113, 113, 0.45) !important;
-}
 
 /* ============================================================
    NEW CHAT
@@ -696,6 +667,29 @@ button.mia-mini-btn:hover {
     color: #ECECEC !important;
     font-size: 0.94rem;
     line-height: 1.65;
+}
+/* Which model answered, and how long it took. */
+.mia-answer-meta {
+    color: #8b8b96;
+    font-size: 0.72rem;
+    margin-top: 0.15rem;
+    letter-spacing: 0.02em;
+}
+/* The sources of an answer. */
+.mia-sources {
+    list-style: none;
+    margin: 0.1rem 0 0.15rem 0;
+    padding: 0;
+    font-size: 0.76rem;
+    color: #9a9aa6;
+}
+.mia-sources li {
+    margin: 0.05rem 0;
+}
+.mia-src-n {
+    color: #6EA8FE;
+    margin-right: 0.25rem;
+    font-variant-numeric: tabular-nums;
 }
 [data-testid="stChatMessage"] code {
     background: #2a2a2a;
@@ -994,6 +988,29 @@ ICON_FONT_JS = """
 """
 
 
+#: Mia can be installed as an app (a PWA).  The manifest and the
+#: service worker live in ``static/``.
+PWA_JS = """
+<script>
+(function () {
+    try {
+        var link = document.createElement("link");
+        link.rel = "manifest";
+        link.href = "/_mia/static/manifest.json";
+        document.head.appendChild(link);
+        var meta = document.createElement("meta");
+        meta.name = "theme-color";
+        meta.content = "#4D6BFE";
+        document.head.appendChild(meta);
+        if ("serviceWorker" in navigator) {
+            navigator.serviceWorker.register("/_mia/static/sw.js").catch(function () {});
+        }
+    } catch (e) {}
+})();
+</script>
+"""
+
+
 def inject(md, html=None):
     """Send the stylesheet and the icon-font guard to the page.
 
@@ -1010,10 +1027,23 @@ def inject(md, html=None):
         md(GLASS_CSS, unsafe_allow_html=True)
     except Exception:
         pass
+    # The light theme comes last - it has to win over the dark one.
+    try:
+        from core import memory as memory_mod
+        if memory_mod.load().get("light_theme"):
+            from ui.light import LIGHT_CSS
+            md(LIGHT_CSS, unsafe_allow_html=True)
+    except Exception:
+        pass
     if html is not None:
         try:
             html(ICON_FONT_JS, unsafe_allow_javascript=True)
+            try:
+                html(PWA_JS, unsafe_allow_javascript=True)
+            except Exception:
+                pass
             return
         except Exception:
             pass
     md(ICON_FONT_JS, unsafe_allow_html=True)
+    md(PWA_JS, unsafe_allow_html=True)

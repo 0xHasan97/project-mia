@@ -2,9 +2,19 @@
 
 import base64
 import json
+import re
 
 import streamlit as st
 from core import state as state_mod
+
+#: A fenced block that Mia wrote for the viewer:
+#: ```` ```artifact ... ``` ````
+_ARTIFACT_RE = re.compile(r"```artifact[^\n]*\n(.*?)```", re.S)
+
+
+def artifacts_of(text: str) -> list:
+    """The artifacts of an answer."""
+    return [m.group(1) for m in _ARTIFACT_RE.finditer(text or "")]
 
 
 def copy_html(text: str, token: str) -> str:
@@ -150,6 +160,45 @@ def _render_one(agent, index, m):
     avatar = "🧑" if role == "user" else "🤖"
     with st.chat_message(role, avatar=avatar):
         st.markdown(m["text"])
+        # Which model answered, and how long it took.  The router picks
+        # the model, so it should be visible.
+        meta = m.get("meta") or {}
+        if role == "assistant" and meta:
+            bits = []
+            if meta.get("model"):
+                bits.append(str(meta["model"]))
+            try:
+                if meta.get("seconds"):
+                    bits.append(f"{float(meta['seconds']):.1f} s")
+            except (TypeError, ValueError):
+                pass
+            if bits:
+                st.markdown(
+                    '<div class="mia-answer-meta">'
+                    + " &middot; ".join(bits) + "</div>",
+                    unsafe_allow_html=True)
+        # Where the answer came from - the files and the old chats
+        # that Mia used.
+        srcs = (m.get("meta") or {}).get("sources") or []
+        if srcs:
+            lines = []
+            for s in srcs:
+                title = str(s.get("title") or s.get("source") or "")
+                kind = "chat" if s.get("kind") == "chat" else "file"
+                icon = "💬" if kind == "chat" else "📄"
+                lines.append(
+                    f'<li><span class="mia-src-n">[{s.get("n", "?")}]</span> '
+                    f'{icon} {title}</li>')
+            st.markdown('<ul class="mia-sources">' + "".join(lines) + "</ul>",
+                        unsafe_allow_html=True)
+        # An artifact - a little program or a page that Mia wrote.  It
+        # runs right here, in a box under the answer.
+        for i, art in enumerate(artifacts_of(m["text"])):
+            with st.expander(f"🧩 Artifact {i + 1} — open it",
+                             expanded=False):
+                st.caption("The artifact runs in its own box. The code is "
+                           "in the answer above.")
+                st.components.html(art, height=420, scrolling=True)
     if role in ("user", "assistant"):
         # The row of small icons sits right under the message.  The key
         # has to carry the index - every message needs its own.

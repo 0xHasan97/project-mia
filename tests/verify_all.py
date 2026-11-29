@@ -87,7 +87,7 @@ MODULES = [
     "ui.app", "ui.chat", "ui.chat_settings", "ui.grok_modes",
     "ui.live_call_mode", "ui.modes", "ui.pill", "ui.sidebar", "ui.theme",
     "ui.message", "ui.plugins", "ui.export_ui", "ui.skills_mode",
-    "voice.wake_word", "mia_app",
+    "mia_app",
 ]
 sys.path.insert(0, str(ROOT))
 failed: list[str] = []

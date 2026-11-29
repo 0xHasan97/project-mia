@@ -175,6 +175,115 @@ def _pick_best(name, models, limit=16):
     return picked
 
 
+def _mcp_servers():
+    """The MCP servers - the tools of other programs."""
+    from core import mcp as mcp_mod
+    st.markdown("---")
+    st.markdown("##### 🔌 MCP servers")
+    st.caption("A MCP server is a program that offers tools. Mia calls "
+               "them while she answers - a file server, a database, a "
+               "home assistant, anything that speaks MCP.")
+    servers = mcp_mod.load_servers()
+    if servers:
+        for s in servers:
+            c1, c2 = st.columns([6, 1])
+            with c1:
+                on = "🟢" if s.get("enabled", True) else "⏸️"
+                st.markdown(f"{on} **{s.get('name')}** — "
+                            f"`{s.get('command')} "
+                            f"{' '.join(s.get('args') or [])}`")
+            with c2:
+                if st.button("🗑️", key=f"rm_mcp_{s.get('name')}"):
+                    mcp_mod.remove_server(s.get("name"))
+                    st.rerun()
+    else:
+        st.info("No MCP server yet. REA (the reverse engineering one) "
+                "comes with Mia.")
+    with st.form("new_mcp", clear_on_submit=True):
+        c1, c2 = st.columns([2, 3])
+        with c1:
+            mname = st.text_input("Name", placeholder="files")
+        with c2:
+            mcmd = st.text_input("Command", placeholder="npx")
+        margs = st.text_input("Arguments", placeholder="-y mcp-files")
+        if st.form_submit_button("Add the server"):
+            if mname.strip() and mcmd.strip():
+                mcp_mod.add_server(mname.strip(), mcmd.strip(),
+                                   margs.split() if margs.strip() else [])
+                st.rerun()
+
+
+def _model_health(cfg):
+    """Show which of the configured models still answer.
+
+    Providers retire models without a warning, so a list can be half
+    dead.  Every dead model costs a timeout on every request before
+    the next one answers.  This button asks them all - and can throw
+    the dead ones away.
+    """
+    st.markdown("---")
+    st.markdown("##### 🩺 Health of the models")
+    st.caption("Ask every model of every provider whether it still "
+               "answers. The dead ones slow every question down.")
+    if not st.button("🔍 Check the models", key="check_models"):
+        return
+    from core.brain import _build_one
+    import time
+
+    dead = []
+    shaky = []
+    rows = []
+    for pname, info in (cfg.get("providers") or {}).items():
+        if not isinstance(info, dict) or not info.get("enabled", True):
+            continue
+        models = info.get("models") or []
+        if isinstance(models, str):
+            models = [models]
+        for m in models:
+            start = time.perf_counter()
+            try:
+                llm = _build_one(pname, info, 0.0, m)
+                llm.invoke("ping", timeout=12)
+                took = time.perf_counter() - start
+                rows.append({"Model": m, "Provider": pname,
+                             "State": f"answers in {took:.1f} s"})
+            except Exception as e:  # noqa: BLE001
+                took = time.perf_counter() - start
+                msg = str(e)
+                if "404" in msg or "NOT_FOUND" in msg:
+                    why = "gone (404)"
+                    dead.append((pname, m))
+                elif "503" in msg or "UNAVAILABLE" in msg:
+                    why = "busy (503)"
+                    shaky.append((pname, m))
+                elif "Deadline" in msg or "timeout" in msg.lower():
+                    why = "too slow"
+                    shaky.append((pname, m))
+                else:
+                    why = msg[:60]
+                    shaky.append((pname, m))
+                rows.append({"Model": m, "Provider": pname,
+                             "State": f"{why} after {took:.0f} s"})
+    if not rows:
+        st.info("No models are configured.")
+        return
+    st.dataframe(rows, hide_index=True, use_container_width=True)
+    if shaky:
+        st.caption(f"{len(shaky)} model(s) are busy or too slow right now - "
+                   "they are kept, they only come later in the line.")
+    if dead:
+        st.warning(f"{len(dead)} model(s) are gone for good (404).")
+        if st.button(f"🗑️ Remove the {len(dead)} dead model(s)",
+                     key="rm_dead_models"):
+            for pname, m in dead:
+                info = (cfg.get("providers") or {}).get(pname) or {}
+                models = [x for x in (info.get("models") or []) if x != m]
+                info["models"] = models
+                config.save(cfg)
+            st.success("The dead models are gone.")
+            st.rerun()
+
+
 # ============================================================
 #  Main render
 # ============================================================
@@ -196,6 +305,23 @@ def render():
         st.caption("Fun mode, personality, and response style. "
                    "Applies to all new chats.")
         mem = memory_mod.load()
+
+        # --- the look ---
+        st.subheader("🎨 Look")
+        c1, c2 = st.columns(2)
+        with c1:
+            light = st.toggle("☀️ Light theme",
+                              value=bool(mem.get("light_theme", False)),
+                              key="set_light_theme",
+                              help="A light version of Mia. The choice is "
+                                   "remembered for the next start.")
+        with c2:
+            st.caption("The dark glass is Mia's default. The light theme "
+                       "keeps the glass, but on a light background.")
+        if light != bool(mem.get("light_theme", False)):
+            mem["light_theme"] = light
+            memory_mod.save(mem)
+            st.rerun()
 
         st.subheader("🎭 Fun Mode")
         fun_keys = list(grok.FUN_PROMPTS.keys())
@@ -286,6 +412,8 @@ def render():
             for name, info in list(existing.items()):
                 _provider_card(name, info)
 
+        _mcp_servers()
+
         st.divider()
         st.subheader("➕ Add a provider")
         all_p = list(config.PROVIDERS.keys())
@@ -335,7 +463,7 @@ def render():
 
         def fmt(v):
             if v == "auto":
-                return "auto — best available"
+                return "auto — Mia picks the model that fits the question"
             p, m = v.split("::", 1)
             return f"{m}  ({p})"
 
@@ -360,6 +488,8 @@ def render():
             config.set_active_model(chosen)
             st.success(f"Set: {fmt(chosen)}")
             st.rerun()
+
+        _model_health(cfg)
 
     # ============================================================
     #  ORDER TAB

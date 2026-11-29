@@ -133,6 +133,179 @@ def _build_one(name, info, temperature, model):
                       temperature=temperature, timeout=90, max_retries=0)
 
 
+def _last_text(inp) -> str:
+    """The text of the last message of the user.
+
+    The router needs to know what the question is about.  The input of
+    a LangChain run is either a list of messages or a state with a
+    ``messages`` key.
+    """
+    msgs = []
+    if isinstance(inp, dict):
+        msgs = inp.get("messages") or []
+    elif isinstance(inp, (list, tuple)):
+        msgs = list(inp)
+    for m in reversed(msgs):
+        role = getattr(m, "type", "") or getattr(m, "role", "")
+        if role not in ("human", "user"):
+            continue
+        content = getattr(m, "content", m)
+        if isinstance(content, str):
+            return content
+        if isinstance(content, list):
+            parts = []
+            for b in content:
+                if isinstance(b, dict) and b.get("type") == "text":
+                    parts.append(str(b.get("text") or ""))
+                elif isinstance(b, str):
+                    parts.append(b)
+            if parts:
+                return " ".join(parts)
+        return str(content)
+    return ""
+
+
+class _TaskRouter(RunnableSerializable):
+    """Picks the model that fits the question.
+
+    The user can pin a model in the settings - then Mia uses exactly
+    that one.  Without a pinned model this router looks at the message,
+    works out what kind of work it is (see :mod:`core.router`) and
+    uses the model that fits: a fast one for a chat, a strong one for
+    code, a model that can see when a picture is attached.
+
+    It is a real LangChain Runnable, so LangGraph treats it like any
+    other model - and the failover still works: if the chosen model
+    fails, the next one answers.
+    """
+
+    models: List[Any] = []
+    tools: List[Any] = []
+
+    def __init__(self, models, tools=None):
+        super().__init__(models=list(models or []),
+                         tools=list(tools or []))
+
+    # -- the helpers ------------------------------------------------------
+    def _ranked(self, text):
+        """The candidates, best first, for this text.
+
+        A model that failed a moment ago is put at the back - it is
+        still allowed to answer, but it does not cost another timeout.
+        """
+        from core import router as router_mod
+        measured = router_mod.stats()
+        task = router_mod.classify(text)
+        scored = []
+        for llm, cand in self.models:
+            s = router_mod.score(cand, task, measured)
+            hot = 0 if _is_cooling(_model_key(llm)) else 1
+            scored.append((hot, s, cand, llm))
+        scored.sort(key=lambda t: (-t[0], -t[1], t[2].name))
+        return [(s, c, l) for _hot, s, c, l in scored], task
+
+    def _failed(self, cand, llm, error):
+        """Write the failure down - the router learns from it."""
+        _mark_cooling(_model_key(llm))
+        try:
+            from core import insights
+            insights.record(kind="model_fail", seconds=0.0,
+                            model=cand.name, error=str(error)[:200])
+        except Exception:
+            pass
+
+    def _bound(self, llm):
+        """The model with the tools attached."""
+        if not self.tools:
+            return llm
+        try:
+            return llm.bind_tools(self.tools)
+        except Exception:
+            return llm
+
+    # -- the Runnable interface -------------------------------------------
+    def bind_tools(self, tools, **kw):
+        return _TaskRouter(self.models, tools)
+
+    def invoke(self, input, config=None, **kwargs):
+        last = None
+        ranked, _task = self._ranked(_last_text(input))
+        for _s, cand, llm in ranked:
+            try:
+                out = self._bound(llm).invoke(input, config=config, **kwargs)
+                _remember(cand)
+                return out
+            except Exception as e:  # noqa: BLE001
+                self._failed(cand, llm, e)
+                last = e
+        if last is not None:
+            raise last
+        raise RuntimeError("No models available")
+
+    async def ainvoke(self, input, config=None, **kwargs):
+        last = None
+        ranked, _task = self._ranked(_last_text(input))
+        for _s, cand, llm in ranked:
+            try:
+                out = await self._bound(llm).ainvoke(input, config=config,
+                                                    **kwargs)
+                _remember(cand)
+                return out
+            except Exception as e:  # noqa: BLE001
+                self._failed(cand, llm, e)
+                last = e
+        if last is not None:
+            raise last
+        raise RuntimeError("No models available")
+
+    def stream(self, input, config=None, **kwargs):
+        last = None
+        ranked, _task = self._ranked(_last_text(input))
+        for _s, cand, llm in ranked:
+            try:
+                yield from self._bound(llm).stream(input, config=config,
+                                                   **kwargs)
+                _remember(cand)
+                return
+            except Exception as e:  # noqa: BLE001
+                self._failed(cand, llm, e)
+                last = e
+        if last is not None:
+            raise last
+        raise RuntimeError("No models available")
+
+    async def astream(self, input, config=None, **kwargs):
+        last = None
+        ranked, _task = self._ranked(_last_text(input))
+        for _s, cand, llm in ranked:
+            try:
+                async for chunk in self._bound(llm).astream(
+                        input, config=config, **kwargs):
+                    yield chunk
+                _remember(cand)
+                return
+            except Exception as e:  # noqa: BLE001
+                self._failed(cand, llm, e)
+                last = e
+        if last is not None:
+            raise last
+        raise RuntimeError("No models available")
+
+
+#: The model of the last answer - the interface shows it under the
+#: answer, and the insights remember it.
+LAST_MODEL: dict = {"name": "", "provider": "", "task": "", "reason": ""}
+
+
+def _remember(cand) -> None:
+    try:
+        LAST_MODEL["name"] = cand.model
+        LAST_MODEL["provider"] = cand.provider
+        LAST_MODEL["reason"] = cand.reason
+    except Exception:
+        pass
+
+
 class _Fallback(RunnableSerializable):
     """A real LangChain Runnable that chains fallback chat models + retries.
 
@@ -235,6 +408,32 @@ class _Fallback(RunnableSerializable):
         raise RuntimeError("No models available")
 
 
+def _router_models(cfg, temperature, limit=10):
+    """Build the models of the task router.
+
+    Every model of every provider that is switched on gets a LangChain
+    object.  Building one costs nothing (the network is only used when
+    the model answers), and it lets the router switch between them
+    without building anything in the middle of a request.
+    """
+    from core import router as router_mod
+    out = []
+    infos = dict(cfg.get("providers") or {})
+    for cand in router_mod.candidates(cfg):
+        info = infos.get(cand.provider) or {}
+        if cand.tier == "special":
+            # A speech or image model cannot answer a chat.
+            continue
+        try:
+            llm = _build_one(cand.provider, info, temperature, cand.model)
+        except Exception:
+            continue
+        out.append((llm, cand))
+        if len(out) >= limit:
+            break
+    return out
+
+
 def build_llm(temperature=0.7, model=None):
     cfg = config.load()
     model = model or cfg.get("active_model", "auto")
@@ -250,6 +449,12 @@ def build_llm(temperature=0.7, model=None):
         return ChatOpenAI(model=model or "auto", base_url=f"{url}/v1",
                           api_key=key, temperature=temperature,
                           timeout=90, max_retries=0)
+
+    # No model was pinned: Mia picks the one that fits the question.
+    if not model or model == "auto":
+        routed = _router_models(cfg, temperature)
+        if routed:
+            return _TaskRouter(routed)
 
     llms, errors = [], []
     for name, info in active:

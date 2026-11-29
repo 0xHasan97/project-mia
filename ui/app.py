@@ -43,12 +43,25 @@ def _prompt(name, fun_mode):
         parts.append(style)
     if extra:
         parts.append(extra)
+    parts.append(
+        "When the user asks for a small program, a chart, a calculator or "
+        "a little page, answer with one fenced code block that starts with "
+        '```artifact and contains the whole HTML page (the style and the '
+        "script inside it). Mia draws it in a box under the answer.")
     return grok.apply_fun_mode("\n\n".join(parts), fun_mode)
 
 
 def main():
     st.set_page_config(page_title="Mia", page_icon="🤖", layout="wide",
                        initial_sidebar_state="expanded")
+
+    # ---- The scheduler: Mia does her automations on her own ----
+    # It starts once per process and never dies.
+    try:
+        from core import scheduler
+        scheduler.start()
+    except Exception:
+        pass
 
     # ---- Base theme ----
     theme.inject(st.markdown, st.html)

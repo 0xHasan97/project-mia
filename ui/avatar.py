@@ -45,11 +45,20 @@ MODELS_DIR = Path(__file__).resolve().parent.parent / "models" / "avatars"
 #: the ordinary WebGL renderer.
 THREE_VERSION = "0.171.0"
 THREE_BASE = f"https://unpkg.com/three@{THREE_VERSION}"
-THREE_URL = f"{THREE_BASE}/build/three.module.js"
-THREE_ADDONS = f"{THREE_BASE}/examples/jsm/"
+THREE_CDN_URL = f"{THREE_BASE}/build/three.module.js"
+THREE_CDN_ADDONS = f"{THREE_BASE}/examples/jsm/"
+
+#: Mia ships three.js **with herself** (``assets/three``).  The 3D
+#: avatar therefore also works without a network - on a train, in a
+#: hotel, wherever.  If the local copy is missing the CDN is used.
+THREE_LOCAL = "/_mia/assets/three"
+THREE_URL = f"{THREE_LOCAL}/build/three.module.js"
+THREE_ADDONS = f"{THREE_LOCAL}/examples/jsm/"
 MMD_LOADER_URL = f"{THREE_ADDONS}loaders/MMDLoader.js"
 GLTF_LOADER_URL = f"{THREE_ADDONS}loaders/GLTFLoader.js"
-VRM_LOADER_URL = "https://unpkg.com/@pixiv/three-vrm@3.6.0/lib/three-vrm.module.js"
+VRM_LOADER_URL = f"{THREE_LOCAL}/examples/jsm/three-vrm.module.js"
+VRM_CDN_URL = ("https://unpkg.com/@pixiv/three-vrm@3.6.0/lib/"
+               "three-vrm.module.js")
 
 #: How long the browser waits for three.js before falling back to the
 #: flat 2D face.
@@ -467,7 +476,11 @@ SCENE_JS = r"""
 
   function loadThree() {
     installImportMap();
-    return import(window.MIA_THREE_URL);
+    // The local copy first - then the CDN, in case the local one is
+    // not there (a release without the assets, for example).
+    return import(window.MIA_THREE_URL).catch(function () {
+      return import(window.MIA_THREE_CDN_URL);
+    });
   }
 
   function loadMmdLoader() {
@@ -483,7 +496,9 @@ SCENE_JS = r"""
   }
 
   function loadVrmLoader() {
-    return import(window.MIA_VRM_URL).then(function (mod) {
+    return import(window.MIA_VRM_URL).catch(function () {
+      return import(window.MIA_VRM_CDN_URL);
+    }).then(function (mod) {
       return mod.VRMLoaderPlugin;
     });
   }
@@ -1361,9 +1376,11 @@ def _options(state: str, poll: bool, model_url: str,
         + ", interactive: " + ("true" if interactive else "false") + " };"
         + "window.MIA_THREE_URL = \"" + THREE_URL + "\";"
         + "window.MIA_THREE_ADDONS = \"" + THREE_ADDONS + "\";"
+        + "window.MIA_THREE_CDN_URL = \"" + THREE_CDN_URL + "\";"
         + "window.MIA_MMD_URL = \"" + MMD_LOADER_URL + "\";"
         + "window.MIA_GLTF_URL = \"" + GLTF_LOADER_URL + "\";"
         + "window.MIA_VRM_URL = \"" + VRM_LOADER_URL + "\";"
+        + "window.MIA_VRM_CDN_URL = \"" + VRM_CDN_URL + "\";"
     )
 
 
@@ -1400,9 +1417,11 @@ def preview_payload(model_url: str = "", model_kind: str = "",
         ", interactive: true };"
         + "window.MIA_THREE_URL = \"" + THREE_URL + "\";"
         + "window.MIA_THREE_ADDONS = \"" + THREE_ADDONS + "\";"
+        + "window.MIA_THREE_CDN_URL = \"" + THREE_CDN_URL + "\";"
         + "window.MIA_MMD_URL = \"" + MMD_LOADER_URL + "\";"
         + "window.MIA_GLTF_URL = \"" + GLTF_LOADER_URL + "\";"
         + "window.MIA_VRM_URL = \"" + VRM_LOADER_URL + "\";"
+        + "window.MIA_VRM_CDN_URL = \"" + VRM_CDN_URL + "\";"
     )
     return (
         "<style>" + AVATAR_CSS + PREVIEW_CSS + "</style>"

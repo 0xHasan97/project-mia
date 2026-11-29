@@ -161,6 +161,8 @@ COMMANDS = {
     "/prompts": "Open the prompt library",
     "/insights": "See how Mia is doing",
     "/look": "Change the 3D model",
+    "/team": "Let several Mias work on the question at once",
+    "/remember": "What Mia knows about your files and chats",
 }
 
 
@@ -213,6 +215,19 @@ def stream_reply(agent, user_text, extra_context="",
     if not skip_add_user:
         state_mod.add_msg(st, "user", user_text)
     full = f"{extra_context}\n\n{user_text}" if extra_context else user_text
+
+    # What Mia knows about the question: the pieces of the files and
+    # of the old chats that fit.  They go into the prompt, and the
+    # answer can point at them.
+    sources = []
+    try:
+        from core import knowledge as knowledge_mod
+        ctx, sources = knowledge_mod.build_context(user_text, k=4)
+        if ctx:
+            full = f"{full}\n\n{ctx}"
+    except Exception:
+        sources = []
+
     tid = state_mod.conv(st)["thread_id"]
     started = time.perf_counter()
 
@@ -237,6 +252,7 @@ def stream_reply(agent, user_text, extra_context="",
 
     with st.chat_message("assistant", avatar="🤖"):
         ph = st.empty()
+        answer_meta = {}
         ph.markdown('<div class="typing-indicator">'
                     '<span></span><span></span><span></span></div>',
                     unsafe_allow_html=True)
@@ -258,18 +274,59 @@ def stream_reply(agent, user_text, extra_context="",
             error = str(e)[:200]
         # How long the answer took is written to the insights log (see
         # core.insights) - that is what the Insights page shows.
-        _record_insight(time.perf_counter() - started, collected, error)
+        took = time.perf_counter() - started
+        used = _last_model()
+        _record_insight(took, collected, error, used)
+        # Under the answer Mia shows which model answered and how long
+        # it took - the router picks the model, so it should be visible.
+        # The note is stored with the message: the page reruns after
+        # the answer, and then the message is drawn again from the
+        # chat - what is written here would be gone.
+        answer_meta = {"model": used, "seconds": round(took, 2),
+                       "sources": sources}
+
+        # Mia remembers this exchange - the next time she is asked
+        # about it, she finds it.
+        try:
+            from core import knowledge as knowledge_mod
+            conv = state_mod.conv(st)
+            knowledge_mod.index_chat(
+                f"{conv.get('thread_id', 'chat')}:{len(conv.get('messages', []))}",
+                conv.get("title", ""),
+                [{"role": "user", "text": user_text},
+                 {"role": "assistant", "text": collected}])
+        except Exception:
+            pass
         # Mia is "speaking" while the answer is on screen; the browser
         # falls back to idle on its own after a few seconds.
         avatar_state.set_state("speaking")
-    state_mod.add_msg(st, "assistant", collected)
+    state_mod.add_msg(st, "assistant", collected, meta=answer_meta)
 
 
-def _record_insight(seconds, answer, error=""):
+def _last_model() -> str:
+    """The model that answered the last message (empty when pinned)."""
+    try:
+        from core import brain
+        name = (brain.LAST_MODEL or {}).get("name") or ""
+        if name:
+            provider = (brain.LAST_MODEL or {}).get("provider") or ""
+            return f"{provider}::{name}" if provider else name
+    except Exception:
+        pass
+    try:
+        from core import config
+        model = config.load().get("active_model", "auto") or "auto"
+        return "" if model == "auto" else model
+    except Exception:
+        return ""
+
+
+def _record_insight(seconds, answer, error="", model=""):
     """Write one line into the insights log."""
     try:
         from core import config, insights
-        model = config.load().get("active_model", "auto") or "auto"
+        if not model:
+            model = config.load().get("active_model", "auto") or "auto"
         insights.record(kind="reply", seconds=seconds, model=model,
                         chars=len(answer or ""), error=error)
     except Exception:
@@ -354,11 +411,24 @@ def render(agent):
                         except Exception as e:
                             extra += f"\n[IMAGE: {f.name}] (vision failed: {e})\n"
                     else:
+                        # The whole file goes into the knowledge of
+                        # Mia - from now on she can be asked about it.
                         try:
-                            txt = extract_text(f.name, data)
-                            extra += f"\n[FILE: {f.name}]\n{txt[:6000]}\n"
+                            from core import knowledge as knowledge_mod
+                            n = knowledge_mod.index_file(f.name, data)
+                            if n:
+                                extra += (f"\n[FILE: {f.name}]\n"
+                                          f"(indexed - {n} pieces, Mia can "
+                                          f"answer questions about it)\n")
+                            else:
+                                txt = extract_text(f.name, data)
+                                extra += f"\n[FILE: {f.name}]\n{txt[:6000]}\n"
                         except Exception as e:
-                            extra += f"\n[FILE: {f.name}] (error: {e})\n"
+                            try:
+                                txt = extract_text(f.name, data)
+                                extra += f"\n[FILE: {f.name}]\n{txt[:6000]}\n"
+                            except Exception:
+                                extra += f"\n[FILE: {f.name}] (error: {e})\n"
             st.session_state["_chat_extra"] = extra
 
     # Handle pending prompt from prompt library
@@ -387,6 +457,15 @@ def render(agent):
         stripped = prompt.strip()
         if stripped.startswith("/") or stripped.startswith("\\"):
             cmd = stripped.split()[0].lower()
+            rest = stripped[len(stripped.split()[0]):].strip()
+            if cmd in ("/team", "/research"):
+                _team_answer(agent, rest)
+                st.rerun()
+                return
+            if cmd == "/remember":
+                _remember_answer(rest)
+                st.rerun()
+                return
             if _run_command(cmd):
                 st.rerun()
                 return
@@ -403,6 +482,63 @@ def render(agent):
         
         stream_reply(agent, prompt, extra_context=extra, think=think)
         st.rerun()
+
+
+def _team_answer(agent, question: str):
+    """Let several Mias answer the question at the same time."""
+    question = (question or "").strip()
+    if not question:
+        st.warning("What should the team work on? Try: /team compare X and Y")
+        return
+    from core import team as team_mod
+    from core import avatar_state
+
+    state_mod.add_msg(st, "user", f"/team {question}")
+    avatar_state.set_state("thinking")
+    with st.chat_message("assistant", avatar="🤖"):
+        ph = st.empty()
+        ph.markdown('<div class="typing-indicator">'
+                    '<span></span><span></span><span></span></div>',
+                    unsafe_allow_html=True)
+        try:
+            with st.spinner("The team is working…"):
+                res = team_mod.research(question, parts=3)
+            ph.empty()
+            for part, ans in zip(res["parts"], res["answers"]):
+                st.markdown(f"**{part}**")
+                st.markdown(ans)
+            st.caption(f"{len(res['parts'])} workers, "
+                       f"{res['seconds']} s")
+            answer = "\n\n".join(res["answers"])
+        except Exception as e:  # noqa: BLE001
+            ph.error(f"Error: {e}")
+            answer = ""
+    state_mod.add_msg(st, "assistant", answer,
+                      meta={"model": "team", "seconds": 0.0, "sources": []})
+    avatar_state.set_state("speaking")
+
+
+def _remember_answer(question: str):
+    """What Mia knows - the files and the chats."""
+    from core import knowledge as knowledge_mod
+    question = (question or "").strip()
+    hits = knowledge_mod.search(question, k=8) if question else []
+    stat = knowledge_mod.stats()
+    lines = [f"**Mia knows:** {stat['chunks']} pieces from "
+             f"{stat['files']} file(s) and {stat['chats']} chat(s).", ""]
+    if hits:
+        for h in hits:
+            lines.append(f"- **[{h['kind']}]** {h['title']} — "
+                         f"{h['text'][:120]}…")
+    else:
+        lines.append("Nothing about that yet. Attach a file or ask Mia "
+                     "something - she remembers it.")
+    text = "\n".join(lines)
+    with st.chat_message("assistant", avatar="🤖"):
+        st.markdown(text)
+    state_mod.add_msg(st, "assistant", text,
+                      meta={"model": "knowledge", "seconds": 0.0,
+                            "sources": []})
 
 
 def _hero():

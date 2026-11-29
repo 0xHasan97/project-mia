@@ -1,4 +1,4 @@
-"""Sidebar — chats, categories, pinned, settings, export, wake."""
+"""Sidebar — chats, categories, pinned, settings, export."""
 
 import streamlit as st
 
@@ -174,13 +174,9 @@ def render():
 
         render_export_buttons()
 
-        # The wake-word controls pull in the speech libraries, and the
-        # router check pulls in the whole LLM stack.  Both are only
-        # imported when they are really used - they cost half a second
-        # at every start of Mia.
-        from ui.voice_wake import render_controls as render_wake_controls
-        render_wake_controls()
-
+        # The router check pulls in the whole LLM stack.  It is only
+        # imported when it is really used - it costs half a second at
+        # every start of Mia.
         # The free-llm router is an optional local service.  Only say
         # something about it when the user actually configured it -
         # a red "Router offline" on every start looked like an error.
