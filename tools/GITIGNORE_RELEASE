@@ -50,3 +50,4 @@ logs/
 *.png
 !assets/*.png
 !docs/*.png
+!static/*.png
