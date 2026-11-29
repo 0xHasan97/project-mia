@@ -265,7 +265,6 @@ PILL_MARKUP = """
     <div class="item" data-mode="\U0001F9E0  Memory"><span class="ico">\U0001F9E0</span> Memory</div>
     <div class="item" data-mode="\u2699\uFE0F  Settings"><span class="ico">\u2699\uFE0F</span> Settings</div>
     <div class="item" data-mode="\U0001F9A9  Plugins"><span class="ico">\U0001F9A9</span> Plugins</div>
-    <div class="item" data-mode="☁\uFE0F  Puter"><span class="ico">☁\uFE0F</span> Puter (590 models)</div>
 </div>
 <div id="mia-skills-menu">
     <div class="item" data-skills-action="toggle"><span class="ico">🧰</span> Toggle Skills</div>

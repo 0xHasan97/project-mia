@@ -25,7 +25,7 @@ SHOTS = ROOT / "tmp" / "sweep"
 #: The pages of Mia - the four popovers and the pinned ones.
 PAGES = [
     "Chat", "Live Call", "DeepSearch",
-    "Imagine", "Image Compare", "Canvas", "Prompts", "Puter",
+    "Imagine", "Image Compare", "Canvas", "Prompts",
     "Library", "Screen", "Camera", "Reverse Engineer", "Insights",
     "Projects", "Automations", "Look",
     "Integrations", "Memory", "Settings", "Plugins", "Skills",

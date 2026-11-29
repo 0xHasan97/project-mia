@@ -218,27 +218,6 @@ PROVIDERS = {
         "needs_url": True,
         "help": "Any OpenAI-compatible endpoint.",
     },
-    "puter": {
-        "label": "Puter",
-        "type": "openai_compat",
-        # Puter speaks the OpenAI protocol - the same shape as
-        # "custom", but with a known place to go.
-        "default_url": "https://api.puter.com/puterai/openai/v1",
-        "default_models": [
-            "gpt-5.4-nano",
-            "gpt-5.5",
-            "gpt-6-luna",
-            "claude-opus-4-8",
-            "claude-sonnet-4-6",
-            "claude-haiku-4-5",
-            "gemini-3-flash-preview",
-            "gemini-2.5-flash",
-            "deepseek-chat",
-            "grok-4",
-        ],
-        "needs_url": False,
-        "help": "puter.com — 590 models, the user's account pays.",
-    },
 }
 
 #: Which environment variable holds the key of which provider.  A key
@@ -259,10 +238,6 @@ ENV_KEYS = {
     "cohere": ["COHERE_API_KEY"],
     "nvidia": ["NVIDIA_API_KEY"],
     "azure": ["AZURE_API_KEY"],
-    # Puter needs a token, not an API key, but it is the same kind of
-    # secret: it is read from the environment and kept out of
-    # ``data/providers.json`` when it comes from there.
-    "puter": ["PUTER_TOKEN"],
 }
 
 

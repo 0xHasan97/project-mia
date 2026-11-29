@@ -182,9 +182,6 @@ def _dispatch(mode, need_agent, plugins):
         modes.canvas()
     elif mode == "⚡  Prompts":
         modes.prompts()
-    elif mode == "☁️  Puter":
-        from ui.puter_mode import render as render_puter
-        render_puter()
     elif mode == "🧠  Memory":
         modes.memory()
     elif mode == "🧰  Skills":

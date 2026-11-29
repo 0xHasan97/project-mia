@@ -27,7 +27,7 @@ MODES = [
     "✎  Chat", "🎧  Live Call", "🔬  DeepSearch",
     "📷  Camera", "🎨  Imagine", "🖼️  Image Compare", "📄  Library",
     "🖥️  Screen", "📁  Projects", "🕒  Automations", "🕵️  Reverse Engineer",
-    "📐  Canvas", "⚡  Prompts", "☁️  Puter", "🧠  Memory", "🧰  Skills", "⚙️  Settings",
+    "📐  Canvas", "⚡  Prompts", "🧠  Memory", "🧰  Skills", "⚙️  Settings",
     "🔌  Integrations", "🧩  Plugins", "👤  Look", "📊  Insights",
 ]
 
@@ -57,7 +57,6 @@ CATEGORY = {
     "✎  Chat": "Talk", "🎧  Live Call": "Talk", "🔬  DeepSearch": "Talk",
     "🎨  Imagine": "Create", "🖼️  Image Compare": "Create",
     "📐  Canvas": "Create", "⚡  Prompts": "Create",
-    "☁️  Puter": "Create",
     "📄  Library": "Analyze", "🖥️  Screen": "Analyze",
     "📊  Insights": "Analyze",
     "📷  Camera": "Analyze", "🕵️  Reverse Engineer": "Analyze",

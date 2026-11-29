@@ -129,18 +129,6 @@ def _speak(text: str):
         from core.handlers import speak_text
         wav = speak_text(text)
     except Exception as e:  # noqa: BLE001
-        # Gemini's free tier speaks only a few times a day.  Puter has
-        # a voice as well - it runs in the browser, so it needs the
-        # page that is open.
-        url = _speak_with_puter(text)
-        if url:
-            st.html(
-                f'<audio id="mia-speak" controls autoplay '
-                f'style="width:100%;margin:0.4rem 0;" '
-                f'src="{url}"></audio>', unsafe_allow_html=True)
-            st.caption("The voice of Puter (Gemini could not: "
-                       f"{str(e)[:80]}).")
-            return
         st.error(f"Could not speak: {e}")
         return
     try:
@@ -154,18 +142,6 @@ def _speak(text: str):
             f'</audio>', unsafe_allow_html=True)
     except Exception as e:  # noqa: BLE001
         st.error(f"Could not play the audio: {e}")
-
-
-def _speak_with_puter(text: str, timeout: int = 45) -> str:
-    """The voice of Puter, as a fallback - empty when it does not work."""
-    try:
-        from core import puter
-        data = puter.browser_call("txt2speech",
-                                   {"text": text[:2900]}, timeout=timeout)
-        url = (data or {}).get("dataUrl") or ""
-        return url if url.startswith("data:audio") else ""
-    except Exception:
-        return ""
 
 
 def _regen(agent, index):

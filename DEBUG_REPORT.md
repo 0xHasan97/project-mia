@@ -2811,123 +2811,51 @@ tests/e2e_sweep.py     -> OK all 20 pages are clean
 
 ---
 
-# Round 26 - Puter: 590 models, and every tool of the documentation
+# Round 26 - Puter was added and then taken out again
 
-The request: *"check https://developer.puter.com/, https://docs.puter.com/AI/
-and https://docs.puter.com/recipes/ and then fully add all of this"*.
+The request was to read the Puter documentation
+(developer.puter.com, docs.puter.com/AI/, docs.puter.com/recipes/) and
+to add all of it to Mia.  It was built: Puter as a provider (the
+OpenAI compatible address of Puter), the whole set of tools in the
+browser (chat, txt2img, img2txt, txt2speech, speech2txt, txt2vid,
+speech2speech, the key-value store, the cloud storage, the account) and
+a bridge between Python and the browser so that any page of Mia can use
+Puter.  It was tested in a real browser: the SDK loaded, Puter answered
+with **959 models**, and the round trip Python -> page -> Puter -> Python
+worked.
 
-## What the documentation says
+Then the request changed: *"no need to integrate this ... now i am
+telling u to remove this"*.
 
-Puter.js is a browser SDK (`https://js.puter.com/v2/`) with **no API
-keys at all**: the user signs in with Puter and pays for their own use
-(the "user-pays model").  The AI part offers
+So it is out again.  What went with it:
 
 | | |
 |---|---|
-| `chat()` | 959 models (OpenAI, Anthropic, Google, xAI, Mistral, DeepSeek, Moonshot, …), streaming, tool calls, compaction, images and video as input |
-| `txt2img()` / `img2txt()` | pictures, image-to-image, OCR |
-| `txt2speech()` / `speech2txt()` / `speech2speech()` | the voice of Polly, OpenAI, Gemini, ElevenLabs, xAI; Whisper, Grok and Gemini for the other way |
-| `txt2vid()` | Wan, Veo, Kling, Seedance, MiniMax |
-| `realtime()` + the Realtime WebSocket API | a live voice conversation |
-| `listModels()` / `listModelProviders()` | the catalogue |
-| the key-value store, the cloud storage, the permissions, the account | |
+| `core/puter.py` | the provider and the bridge |
+| `ui/puter_mode.py`, `ui/puter_bridge.py`, `ui/puter_app.*` | the page with the tools |
+| `assets/puter_ops.js` | the operations of the documentation |
+| `mia_app.py` | the four routes `/_puter/*` |
+| `core/config.py` | the provider `puter` and `PUTER_TOKEN` |
+| `ui/sidebar.py`, `ui/app.py`, `ui/pill.py` | the page in the menu |
+| `ui/settings.py`, `ui/message.py` | the model list and the voice |
+| `tests/e2e_puter.py`, `test_suite.py` | the checks |
 
-and the recipes are the patterns around it (store data, store files,
-counters, temporary data, share data between apps, …).
+One thing stayed, because it is not Puter: **the microphone of the
+chat bar pointed at a page that was deleted in Round 24** ("Voice") and
+therefore did nothing.  It opens the **live call** now, where Mia
+really listens and answers out loud.
 
-## The two halves of the integration
+## What was learned on the way (it is worth knowing)
 
-**1. Puter as the brain of Mia (server side).**
-Puter speaks the OpenAI protocol at
-`https://api.puter.com/puterai/openai/v1/chat/completions` - that
-address answers `401` without a token, which is how it was found.  With
-a token it is an ordinary provider for Mia: `puter` is in
-`core/config.py`, `PUTER_TOKEN` in the environment, the token in the
-Settings page.  The model list comes from the directory
-(developer.puter.com/ai/models) because the OpenAI address has no
-`/models` route.
-
-**2. The tools of Puter (browser side).**
-The SDK only exists in the browser, so the page **☁️ Puter** holds them:
-nine panels (chat, image, vision, voice, transcribe, video, data,
-files, account) with the operations of the documentation.
-
-**The bridge between them.**  Python cannot call the SDK, so the page
-and Python talk through three small routes:
-
-```
-GET  /_puter/poll     the page asks for work
-POST /_puter/result   the page sends the answer
-POST /_puter/call     Python asks and waits
-```
-
-The client that does the work is on **every** page (`ui/puter_bridge.py`),
-so the whole of Mia can use Puter - not only the Puter page.  The
-"🔊 Read this aloud" button uses it: when the free tier of Gemini says
-no, the voice of Puter speaks the answer.
-
-## Three traps on the way
-
-### 1. The heading took the global away from the SDK
-
-The Puter page did not work: the SDK loaded, `window.puter` existed -
-and `puter.ai` was undefined.  The reason is a piece of web history:
-**an element with an id becomes a global** ("named access").  Streamlit
-gives a markdown heading the slug of its text as id, and the heading of
-the page read "Puter" - so the id was `puter` and `window.puter` was
-the `<h3>`, not the SDK:
-
-```js
-window.puter  ->  HTMLHeadingElement   // the heading of the page
-```
-
-The SDK had loaded and was unusable.  Two fixes, both in place:
-
-* the heading of the page is raw HTML now (a raw heading gets no id),
-* the SDK keeps its own reference (`sdkRef`) and frees the id
-  (`freeTheGlobal`) - so a heading, a plugin or anything else can never
-  take the SDK away again.
-
-### 2. A script without `<script>` tags runs somewhere else
-
-`st.html(code, unsafe_allow_javascript=True)` executes a **bare**
-script in a context where a module cannot be loaded ("Failed to
-resolve module specifier"), while a payload with `<script>` tags runs
-in the page.  The theme already knew that (its icon guard is wrapped
-in `<script>`); the bridge was not, and it took a probe to see it.
-
-### 3. A module of a component resolves its imports against a blob
-
-The component of Mia is loaded as a module from a `blob:` URL, so
-`import("/_mia/assets/puter_ops.js")` was resolved against the blob -
-where nothing is.  The model list of the page stayed empty although
-the module worked perfectly in the page.  The import needs an absolute
-address (`new URL(path, location.href).href`).
-
-## The sign-in
-
-Puter shows its own consent window the first time and opens its sign-in
-window afterwards.  The calls that *make* something need an account -
-that is the user-pays model, not a fault:
-
-* `listModels()` works as a guest → **959 models**, proven in the
-  browser,
-* `chat()`, the picture, the voice … need the sign-in the page offers.
-
-## What was proven
-
-```
-tests/e2e_puter.py     the SDK loads, Puter answers with 959 models,
-                       the bridge answers the page, and Mia can ask the
-                       page to work for her (the whole round trip)
-test_suite.py          333/333 (the group test_puter: the provider,
-                       the addresses of the documentation, the bridge,
-                       and the trap of the global)
-tests/verify_all.py    21/21
-tests/e2e_sweep.py     OK all 21 pages are clean
-tests/e2e_modes.py     OK every mode works
-tests/test_pill.py     PILL OK
-```
-
-The calls that need a Puter account were not made - there is no
-account here.  Everything around them was.
+* **An element with an id becomes a global.**  Streamlit gives a
+  markdown heading the slug of its text as id - a heading that reads
+  "Puter" gets the id `puter`, and `window.puter` is then the heading
+  instead of the SDK.  The Puter SDK is called exactly that, so it
+  loaded and was useless.  The same trap waits for every library that
+  uses a common name (`window.charts`, `window.map`, ...).
+* **`st.html(code)` and `st.html("<script>code</script>")` are not the
+  same.**  A bare script runs in a context where a module cannot be
+  loaded; the wrapped one runs in the page.
+* **A module that is loaded from a blob resolves its imports against
+  the blob.**  `import("/path/file.js")` fails there - the address has
+  to be absolute.

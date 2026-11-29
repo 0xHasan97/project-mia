@@ -866,74 +866,6 @@ def test_voice_pages_removed():
           not (ROOT / "handlers" / "voice.py").exists())
 
 
-def test_puter():
-    """Puter - the provider, the tools and the bridge."""
-    from core import config as config_mod
-    from core import puter
-
-    # --- the provider ---
-    check("Puter is a provider",
-          "puter" in config_mod.PROVIDERS,
-          str(config_mod.PROVIDERS.get("puter", {}).get("label")))
-    check("Puter speaks the OpenAI protocol",
-          config_mod.PROVIDERS["puter"]["default_url"]
-          == "https://api.puter.com/puterai/openai/v1")
-    check("the token can come from the environment",
-          config_mod.ENV_KEYS.get("puter") == ["PUTER_TOKEN"])
-    check("the models of Puter are known",
-          len(puter.known_models()) > 3, str(puter.known_models()[:3]))
-
-    # --- the addresses come from the documentation ---
-    check("the SDK has the documented address",
-          puter.SDK_URL == "https://js.puter.com/v2/")
-    check("the chat endpoint is the OpenAI one",
-          puter.CHAT_URL
-          == "https://api.puter.com/puterai/openai/v1/chat/completions")
-    check("the realtime endpoint is the documented one",
-          puter.REALTIME_URL
-          == "wss://api.puter.com/puterai/openai/v1/realtime")
-    check("the realtime models are the documented ones",
-          "gpt-realtime-2.1-mini" in puter.REALTIME_MODELS)
-
-    # --- the bridge ---
-    check("the bridge has a place for the work", hasattr(puter, "BRIDGE"))
-    jid = puter.BRIDGE.add("listModels", {})
-    job = puter.BRIDGE.take()
-    check("a job is handed out", bool(job), str(job)[:60])
-    check("the job keeps its name", job.get("op") == "listModels")
-    check("a job is only handed out once",
-          puter.BRIDGE.take() == {})
-    puter.BRIDGE.finish(jid, True, {"models": []})
-    check("the answer comes back",
-          puter.BRIDGE.take_result(jid).get("data") == {"models": []})
-    puter.BRIDGE.drop(jid)
-
-    # --- the page ---
-    check("the page exists", (ROOT / "ui" / "puter_mode.py").exists())
-    check("the tools are in the assets",
-          (ROOT / "assets" / "puter_ops.js").exists())
-    check("the bridge client is in the ui",
-          (ROOT / "ui" / "puter_bridge.py").exists())
-
-    app_src = (ROOT / "ui" / "app.py").read_text(encoding="utf-8")
-    check("the app opens the Puter page",
-          "ui.puter_mode" in app_src)
-    side_src = (ROOT / "ui" / "sidebar.py").read_text(encoding="utf-8")
-    check("the sidebar has the Puter page", "Puter" in side_src)
-
-    # --- the trap that cost an hour ---
-    # Streamlit gives a markdown heading the slug of its text as id.
-    # An element with the id "puter" becomes the global window.puter
-    # (DOM named access) - and the Puter SDK is called exactly that.
-    # The SDK would load and be useless.
-    page_src = (ROOT / "ui" / "puter_mode.py").read_text(encoding="utf-8")
-    check("the heading of the page has no id",
-          "st.markdown(\"### " not in page_src)
-    ops_src = (ROOT / "assets" / "puter_ops.js").read_text(encoding="utf-8")
-    check("the global is freed for the SDK",
-          "freeTheGlobal" in ops_src and "mia-puter-heading" in ops_src)
-
-
 def test_model_library():
     """Models can be switched and uploaded."""
     root = ROOT
@@ -1739,7 +1671,6 @@ def main() -> int:
         test_live_voice,
         test_live_call_hangup,
         test_voice_pages_removed,
-        test_puter,
         test_model_library,
         test_look_page,
         test_state_traps,

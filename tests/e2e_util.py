@@ -53,7 +53,7 @@ def body_text(page):
 #: Which popover hides which page.
 CATEGORY = {
     "Talk": ["Chat", "Live Call", "DeepSearch"],
-    "Create": ["Imagine", "Image Compare", "Canvas", "Prompts", "Puter"],
+    "Create": ["Imagine", "Image Compare", "Canvas", "Prompts"],
     "Analyze": ["Library", "Screen", "Camera", "Reverse Engineer",
                 "Insights"],
     "Organize": ["Projects", "Automations", "Look"],
