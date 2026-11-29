@@ -23,9 +23,8 @@ def copy_html(text: str, token: str) -> str:
     b64 = base64.b64encode((text or "").encode("utf-8")).decode("ascii")
     return (
         f'<button id="mia-copy-btn-{token}" title="Copy" '
-        'style="background:transparent;border:1px solid rgba(128,128,128,.35);'
-        'border-radius:0.5rem;cursor:pointer;font-size:0.95rem;'
-        'padding:0.15rem 0.5rem;color:inherit;line-height:1.2;">📋</button>'
+        'class="mia-mini-btn" data-testid="stIconMaterial" '
+        'aria-label="Copy">content_copy</button>'
         '<script>'
         '(function(){'
         'var id="mia-copy-btn-' + token + '";'
@@ -70,6 +69,77 @@ def render_all(agent):
         _render_one(agent, i, m)
 
 
+#: The small icon buttons under a message.  ``Material Symbols`` is the
+#: font that Mia already ships, so the icons work without a network.
+#: (``st.button(icon=...)`` renders a ``stIconMaterial`` span - the
+#: local font draws the ligature.)
+def _icon_button(icon: str, key: str, help_text: str, active=False):
+    """A tiny icon-only button."""
+    return st.button("", icon=f":material/{icon}:", key=key,
+                     help=help_text, width="content",
+                     type="primary" if active else "secondary")
+
+
+def _actions_row(agent, index, m):
+    """The row of small icons under a message.
+
+    An answer of Mia gets: read aloud, copy, like, dislike, share and
+    regenerate - the same set and the same look as the chat of Kimi.
+    A message of the user keeps the edit and the delete.
+    """
+    role = m["role"]
+    vote = m.get("vote", "")
+
+    if role == "assistant":
+        if _icon_button("volume_up", f"sp_{index}", "Read this aloud"):
+            _speak(m["text"])
+            st.rerun()
+        copy_to_clipboard(m["text"], f"msg{index}")
+        if _icon_button("thumb_up", f"up_{index}", "Good answer",
+                        active=vote == "up"):
+            _vote(index, "up" if vote != "up" else "")
+            st.rerun()
+        if _icon_button("thumb_down", f"dn_{index}", "Bad answer",
+                        active=vote == "down"):
+            _vote(index, "down" if vote != "down" else "")
+            st.rerun()
+        if _icon_button("share", f"sh_{index}", "Share the answer"):
+            _share(m["text"])
+            st.rerun()
+        if agent is not None and _icon_button("refresh", f"rt_{index}",
+                                              "Answer again"):
+            _regen(agent, index)
+            st.rerun()
+    else:
+        if _icon_button("edit", f"ed_{index}", "Edit"):
+            st.session_state[f"_editing_{index}"] = True
+            st.rerun()
+        if _icon_button("delete", f"dl_{index}", "Delete"):
+            state_mod.delete_msg(st, index)
+            st.rerun()
+
+
+def _vote(index: int, vote: str):
+    """Remember whether the answer was good or bad."""
+    try:
+        c = state_mod.conv(st)
+        msgs = c["messages"]
+        if 0 <= index < len(msgs):
+            msgs[index]["vote"] = vote
+            state_mod.save_all(st)
+    except Exception:
+        pass
+
+
+def _share(text: str):
+    """Put the answer on the clipboard, so it can be pasted anywhere."""
+    try:
+        copy_to_clipboard(text, f"share{abs(hash(text)) % 100000}")
+        st.toast("The answer is on the clipboard - paste it anywhere.")
+    except Exception:
+        pass
+
+
 def _render_one(agent, index, m):
     role = m["role"]
     if role == "think":
@@ -81,26 +151,10 @@ def _render_one(agent, index, m):
     with st.chat_message(role, avatar=avatar):
         st.markdown(m["text"])
     if role in ("user", "assistant"):
-        cols = st.columns([1, 1, 1, 1, 8])
-        with cols[0]:
-            copy_to_clipboard(m["text"], f"msg{index}")
-        with cols[1]:
-            if role == "user":
-                if st.button("✏️", key=f"ed_{index}", help="Edit"):
-                    st.session_state[f"_editing_{index}"] = True
-                    st.rerun()
-            else:
-                if agent is not None and st.button("🔄", key=f"rt_{index}",
-                                                   help="Regenerate"):
-                    _regen(agent, index); st.rerun()
-        with cols[2]:
-            if st.button("🗑️", key=f"dl_{index}", help="Delete"):
-                state_mod.delete_msg(st, index); st.rerun()
-        with cols[3]:
-            if role == "assistant" and st.button("🔊", key=f"sp_{index}",
-                                                  help="Read this aloud"):
-                _speak(m["text"])
-                st.rerun()
+        # The row of small icons sits right under the message.  The key
+        # has to carry the index - every message needs its own.
+        with st.container(key=f"mia_actions_{role}_{index}"):
+            _actions_row(agent, index, m)
         if st.session_state.get(f"_editing_{index}"):
             new_text = st.text_area("Edit", value=m["text"], key=f"_ea_{index}")
             c1, c2 = st.columns([1, 5])

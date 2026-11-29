@@ -90,7 +90,9 @@ body.mia-pill-on .stChatInput {
     position: fixed; bottom: 22px;
     left: calc(50% + var(--mia-content-shift, 0px));
     transform: translateX(-50%);
-    width: min(860px, calc(100vw - 60px));
+    /* The chat bar is as wide as the column of the chat - it is not
+       made smaller. */
+    width: min(var(--mia-content-width, 1080px), calc(100vw - 40px));
     background: #1c1c1e; border: 1px solid #2a2a2e;
     border-radius: 28px; padding: 10px 14px 10px;
     box-shadow: 0 12px 40px rgba(0,0,0,.55);
@@ -523,15 +525,33 @@ PILL_JS = r"""
                 var r = sb.getBoundingClientRect();
                 var collapsed = sb.getAttribute("aria-hidden") === "true"
                     || r.width < 40;
-                if (!collapsed && r.width > 0) {
+                /* On a narrow screen the sidebar is a drawer that slides
+                   over the chat - then the chat bar stays in the middle. */
+                var narrow = (doc.defaultView.innerWidth || 9999) < 900;
+                if (!collapsed && !narrow && r.width > 0) {
                     shift = r.width / 2;
                 }
+            }
+        } catch (e) {}
+        // The width of the column of the chat - the chat bar is exactly
+        // as wide as the chat, and not smaller.
+        var width = 0;
+        try {
+            var col = doc.querySelector('.block-container')
+                || doc.querySelector('[data-testid="stMainBlockContainer"]');
+            if (col) {
+                var cr = col.getBoundingClientRect();
+                if (cr.width > 200) { width = cr.width; }
             }
         } catch (e) {}
         var root = doc.documentElement;
         if (root) {
             root.style.setProperty("--mia-content-shift",
                 Math.round(shift) + "px");
+            if (width) {
+                root.style.setProperty("--mia-content-width",
+                    Math.round(width) + "px");
+            }
         }
     }
     syncContentShift();

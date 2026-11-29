@@ -553,13 +553,144 @@ div[data-baseweb="popover"] {
     border: none !important;
     padding: 0.5rem 0 !important;
 }
-[data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) {
-    background: #1f1f1f !important;
+/* The message of the user is a bubble on the right; the answer of Mia
+   is plain text on the left - the same alignment as the chat of Kimi.
+   (Streamlit marks the two with an aria-label on the content.) */
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
+    justify-content: flex-end !important;
+    padding: 0.35rem 0 0.1rem 0 !important;
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"])
+    [data-testid="stChatMessageContent"] {
+    background: transparent !important;
     border-radius: 16px !important;
-    padding: 0.7rem 1rem !important;
+    padding: 0.6rem 0.9rem !important;
     max-width: 78% !important;
-    margin: 0.6rem 0 0.6rem auto !important;
     width: fit-content !important;
+    /* The content must not grow - otherwise it fills the whole row
+       and the badge of the user stays at the left edge. */
+    flex: 0 1 auto !important;
+    /* Streamlit centres the content with automatic margins - the
+       bubble has to sit on the right instead. */
+    margin-left: 0 !important;
+    margin-right: 0 !important;
+}
+/* The bubble hugs the text. */
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"])
+    [data-testid="stChatMessageContent"] > div {
+    width: fit-content !important;
+    max-width: 100% !important;
+    align-items: flex-start !important;
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) {
+    background: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    width: auto !important;
+    justify-content: flex-start !important;
+    margin: 0.15rem 0 0.05rem 0 !important;
+    padding: 0.2rem 0 !important;
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"])
+    [data-testid="stChatMessageContent"] {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+    border-radius: 0 !important;
+    max-width: 100% !important;
+    width: auto !important;
+    padding: 0 !important;
+    margin-left: 0 !important;
+    margin-right: auto !important;
+    flex: 1 1 auto !important;
+}
+/* The answer has no avatar - the text starts at the left edge. */
+[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"])
+    > div:first-child {
+    display: none !important;
+}
+/* The badge of the user is small. */
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"])
+    > div:first-child {
+    width: 1.6rem !important;
+    height: 1.6rem !important;
+    min-width: 1.6rem !important;
+    font-size: 0.78rem !important;
+    background: rgba(255, 255, 255, 0.09) !important;
+    border-radius: 50% !important;
+    align-self: flex-start !important;
+    margin-top: 0.35rem !important;
+    margin-right: 0.45rem !important;
+}
+
+/* The row of the small icons under a message. */
+[class*="st-key-mia_actions_"] {
+    display: flex !important;
+    flex-direction: row !important;
+    align-items: center !important;
+    gap: 0.05rem !important;
+    margin: -0.25rem 0 0.55rem 0 !important;
+}
+/* The icons of the user sit under the bubble, on the right. */
+[class*="st-key-mia_actions_user"] {
+    justify-content: flex-end !important;
+}
+[class*="st-key-mia_actions_"] > [data-testid="stElementContainer"] {
+    width: auto !important;
+    min-width: 0 !important;
+    flex: 0 0 auto !important;
+}
+[class*="st-key-mia_actions_"] [data-testid="stButton"] {
+    width: auto !important;
+}
+
+/* The icons themselves: small, without a box. */
+button.mia-mini-btn,
+[class*="st-key-mia_actions_"] [data-testid="stButton"] button {
+    background: transparent !important;
+    border: none !important;
+    box-shadow: none !important;
+    min-width: 1.6rem !important;
+    width: 1.6rem !important;
+    height: 1.6rem !important;
+    /* Streamlit gives its buttons a minimum height of 2.5rem - it has
+       to go, otherwise the icons of the row do not line up. */
+    min-height: 1.6rem !important;
+    padding: 0 !important;
+    border-radius: 50% !important;
+    color: #8b8b96 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    transition: color .15s ease, background .15s ease;
+}
+button.mia-mini-btn {
+    font-family: 'Mia Symbols' !important;
+    font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 20;
+    font-size: 1.05rem !important;
+    line-height: 1 !important;
+    cursor: pointer;
+}
+[class*="st-key-mia_actions_"] [data-testid="stButton"] button
+    [data-testid="stIconMaterial"] {
+    font-size: 1.05rem !important;
+}
+[class*="st-key-mia_actions_"] [data-testid="stButton"] button:hover,
+button.mia-mini-btn:hover {
+    background: rgba(255, 255, 255, 0.08) !important;
+    color: #EDEDF2 !important;
+}
+[class*="st-key-mia_actions_"] [data-testid="stButton"] button[kind="primary"],
+[class*="st-key-mia_actions_"] [data-testid="stButton"] button
+    [data-testid="stBaseButton-primary"] {
+    color: #6EA8FE !important;
 }
 [data-testid="stChatMessage"] p {
     color: #ECECEC !important;
@@ -592,7 +723,10 @@ div[data-baseweb="popover"] {
    ============================================================ */
 .block-container {
     padding-top: 1.5rem !important;
-    max-width: 900px !important;
+    max-width: 1080px !important;
+    /* The chat bar sits at the bottom of the window - the messages
+       must not slide under it. */
+    padding-bottom: 8.5rem !important;
 }
 .hero {
     text-align: center;
@@ -765,7 +899,9 @@ ICON_FONT_JS = """
         'edit': '✎', 'refresh': '↻', 'menu': '☰',
         'chevron_right': '›', 'chevron_left': '‹',
         'visibility': '◎', 'help': '?', 'lock': 'ὑ2',
-        'person': '●', 'folder': '■', 'image': '▣'
+        'person': '●', 'folder': '■', 'image': '▣',
+        'volume_up': '♪', 'content_copy': '⎘', 'thumb_up': '👍',
+        'thumb_down': '👎', 'share': '↗'
     };
 
     function icons() {

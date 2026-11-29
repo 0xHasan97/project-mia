@@ -372,9 +372,21 @@ section[role="dialog"]::after {
 
 /* ============================================================
    7. the chat - the messages
+   Only the message of the user is a bubble of glass; the answer of
+   Mia is plain text on the left (the alignment of the chat of Kimi).
    ============================================================ */
-[data-testid="stChatMessage"] {
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"]) {
     background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
+}
+/* The bubble of the user is the glass - not the whole row. */
+[data-testid="stChatMessage"]:has([aria-label="Chat message from user"])
+    [data-testid="stChatMessageContent"] {
+    background-color: rgba(255, 255, 255, 0.055) !important;
     background-image:
         linear-gradient(128deg, rgba(255, 255, 255, 0.11) 0%,
                                 rgba(255, 255, 255, 0) 30%),
@@ -387,6 +399,15 @@ section[role="dialog"]::after {
                 0 12px 28px -18px rgba(0, 0, 0, 0.8) !important;
     backdrop-filter: blur(18px) saturate(150%) !important;
     -webkit-backdrop-filter: blur(18px) saturate(150%) !important;
+}
+[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"]) {
+    background-color: transparent !important;
+    background-image: none !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
 }
 
 /* ============================================================

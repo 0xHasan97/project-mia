@@ -866,6 +866,59 @@ def test_voice_pages_removed():
           not (ROOT / "handlers" / "voice.py").exists())
 
 
+def test_chat_layout():
+    """The chat looks like the chat of Kimi.
+
+    The message of the user is a bubble on the right, the answer of Mia
+    is plain text on the left, and under the answer there is a row of
+    small icons: read aloud, copy, like, dislike, share, regenerate.
+    """
+    msg = (ROOT / "ui" / "message.py").read_text(encoding="utf-8")
+    theme = (ROOT / "ui" / "theme.py").read_text(encoding="utf-8")
+    glass = (ROOT / "ui" / "glass.py").read_text(encoding="utf-8")
+    pill = (ROOT / "ui" / "pill.py").read_text(encoding="utf-8")
+
+    # --- the row of the small icons ---
+    for icon, what in (("volume_up", "read aloud"),
+                       ("content_copy", "copy"),
+                       ("thumb_up", "like"),
+                       ("thumb_down", "dislike"),
+                       ("share", "share"),
+                       ("refresh", "regenerate")):
+        check(f"the answer has a {what} button", icon in msg)
+
+    check("the icons are Material symbols",
+          ":material/" in msg and "stIconMaterial" in msg)
+    check("the copy button is an icon too",
+          "mia-mini-btn" in msg and "content_copy" in msg)
+
+    # --- the alignment ---
+    check("the user message is on the right",
+          'aria-label="Chat message from user"' in theme
+          and "justify-content: flex-end" in theme)
+    check("the answer of Mia is plain text on the left",
+          'aria-label="Chat message from assistant"' in theme
+          and "justify-content: flex-start" in theme)
+    check("the answer has no bubble",
+          '[data-testid="stChatMessage"]:has([aria-label="Chat message from assistant"])'
+          in glass)
+    check("the bubble of the user is the glass",
+          'Chat message from user"]) [data-testid="stChatMessageContent"]' in glass
+          or 'Chat message from user"])\n    [data-testid="stChatMessageContent"]' in glass)
+
+    # --- the chat box is not smaller ---
+    check("the chat bar is as wide as the column",
+          "--mia-content-width" in pill)
+    check("the column of the chat is wide",
+          "max-width: 1080px" in theme)
+    check("the chat does not slide under the bar",
+          "padding-bottom: 8.5rem" in theme)
+
+    # --- every message needs its own key ---
+    check("the row of the icons has its own key",
+          'key=f"mia_actions_{role}_{index}"' in msg)
+
+
 def test_model_library():
     """Models can be switched and uploaded."""
     root = ROOT
@@ -1589,7 +1642,7 @@ def test_command_palette():
 
     # the messages of the chat have a "read aloud" button
     msg_src = (ROOT / "ui" / "message.py").read_text(encoding="utf-8")
-    check("an answer can be read aloud", '"🔊"' in msg_src
+    check("an answer can be read aloud", "volume_up" in msg_src
           and "_speak" in msg_src)
 
 
@@ -1671,6 +1724,7 @@ def main() -> int:
         test_live_voice,
         test_live_call_hangup,
         test_voice_pages_removed,
+        test_chat_layout,
         test_model_library,
         test_look_page,
         test_state_traps,

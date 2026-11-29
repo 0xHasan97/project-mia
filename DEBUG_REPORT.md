@@ -2859,3 +2859,54 @@ really listens and answers out loud.
 * **A module that is loaded from a blob resolves its imports against
   the blob.**  `import("/path/file.js")` fails there - the address has
   to be absolute.
+
+
+---
+
+## Round 27 - the chat looks like the chat of Kimi
+
+The chat of Mia was a column of grey cards.  Now it looks like the
+chat of Kimi:
+
+| what | how |
+|---|---|
+| the message of the user | a bubble on the **right**, it hugs the text |
+| the answer of Mia | **plain text on the left**, no box, no avatar |
+| under the answer | a row of **six small icons**: read aloud, copy, like, dislike, share, regenerate |
+| the chat box | as **wide as the column of the chat** - it was not made smaller |
+| the chat | does **not** slide under the chat box |
+
+### What was wrong, and what fixed it
+
+* **Streamlit centres the content of a message** with `margin-left:
+  auto; margin-right: auto`.  With `justify-content: flex-end` the
+  bubble still sat in the middle: the automatic margins eat the free
+  space before the alignment is used.  The margins of the content have
+  to be set to `0`.
+* **Streamlit gives its buttons a minimum height of `2.5rem`.**  A
+  `height: 1.6rem` does not make a button smaller - the minimum wins.
+  `min-height` has to be set as well, otherwise the icons of the row do
+  not line up (they were 6 pixels apart).
+* **The key of a Streamlit container has to be unique.**  The row of
+  the icons of the user was `mia_actions_user` - with a second message
+  of the user the whole chat broke with
+  `StreamlitDuplicateElementKey`.  The index is now part of the key.
+* **`aria-label` is the reliable way to tell the messages apart.**  In
+  Streamlit 1.67 there is no `stChatMessageAvatarUser` test id; the
+  messages carry `aria-label="Chat message from user"` and
+  `"Chat message from assistant"`, and the CSS uses `:has()` on them.
+* **The chat bar is centred on the column of the chat**, not on the
+  window: the width of the column is measured in the browser and put
+  into `--mia-content-width`.  On a narrow screen the sidebar is a
+  drawer over the chat - then the shift has to be `0`, otherwise the
+  bar hangs outside of the screen.
+
+### The proof
+
+* `tests/e2e_chat_layout.py` - 14 checks in a real browser: the place
+  of the messages, the six icons and their order, the width of the bar
+  against the width of the column, and the free space between the end
+  of the chat and the chat box.
+* `test_suite.py` - the new group `test_chat_layout` (329/329).
+* The copy button puts the answer into the clipboard, and the like
+  button turns blue and stays blue after the re-run.
