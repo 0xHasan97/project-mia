@@ -28,7 +28,7 @@ DEST = ROOT / "source-code"
 #: The folders of Mia that go into the copy as they are.
 SOURCE_DIRS = [
     "core", "ui", "handlers", "integrations",
-    "plugins", "tests", "tools", "assets",
+    "plugins", "tests", "tools", "assets", "static",
 ]
 
 #: The single files of Mia that go into the copy.

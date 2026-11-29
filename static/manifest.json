@@ -1,0 +1,14 @@
+{
+  "name": "Mia",
+  "short_name": "Mia",
+  "description": "Mia - the assistant with a 3D avatar",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#0b0b12",
+  "theme_color": "#4D6BFE",
+  "icons": [
+    { "src": "/_mia/static/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/_mia/static/icon-512.png", "sizes": "512x512", "type": "image/png" }
+  ]
+}
