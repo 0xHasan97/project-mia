@@ -32,6 +32,23 @@ def drawn(png: bytes) -> int:
     return bright * 100 // max(1, len(pixels))
 
 
+def changed(a: bytes, b: bytes) -> int:
+    """How much of the two pictures is different (in percent).
+
+    The amount of "drawn" pixels is not enough: a camera that moves a
+    little can leave the model just as big as before.  What has to
+    change is the picture itself.
+    """
+    im1 = Image.open(io.BytesIO(a)).convert("RGB")
+    im2 = Image.open(io.BytesIO(b)).convert("RGB")
+    if im1.size != im2.size:
+        return 100
+    p1, p2 = list(im1.getdata()), list(im2.getdata())
+    diff = sum(1 for x, y in zip(p1, p2)
+               if abs(x[0] - y[0]) + abs(x[1] - y[1]) + abs(x[2] - y[2]) > 24)
+    return diff * 100 // max(1, len(p1))
+
+
 with sync_playwright() as pw:
     browser = pw.chromium.launch(args=[
         "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream",
@@ -55,13 +72,14 @@ with sync_playwright() as pw:
     # wait until the model is really there
     try:
         page.wait_for_function(
-            "() => window.miaAvatar && window.miaAvatar.ready === true",
+            "() => window.miaAvatarFor('mia-look-canvas')"
+            " && window.miaAvatarFor('mia-look-canvas').ready === true",
             timeout=60000)
     except Exception:  # noqa: BLE001
         pass
 
     info = page.evaluate("""() => {
-        const av = window.miaAvatar;
+        const av = window.miaAvatarFor('mia-look-canvas');
         const c = document.querySelector('#mia-look-stage canvas');
         return {mode: av ? av.mode : 'none',
                 model: av ? av.modelUrl : '',
@@ -79,36 +97,39 @@ with sync_playwright() as pw:
 
     # --- the model can be turned ------------------------------------
     box = canvases.first.bounding_box()
-    before = page.evaluate("() => window.miaAvatar.user.yaw")
+    before = page.evaluate(
+        "() => window.miaAvatarFor('mia-look-canvas').user.yaw")
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] / 2 + 180,
                     box["y"] + box["height"] / 2, steps=12)
     page.mouse.up()
     page.wait_for_timeout(1200)
-    after = page.evaluate("() => window.miaAvatar.user.yaw")
+    after = page.evaluate(
+        "() => window.miaAvatarFor('mia-look-canvas').user.yaw")
     check("the model can be turned with the mouse",
           abs(after - before) > 0.2, f"yaw {before} -> {after}")
 
     # zoom
     page.mouse.wheel(0, -600)
     page.wait_for_timeout(700)
-    zoom = page.evaluate("() => window.miaAvatar.user.zoom")
+    zoom = page.evaluate(
+        "() => window.miaAvatarFor('mia-look-canvas').user.zoom")
     check("the model can be zoomed", zoom < 0.99, f"zoom {zoom}")
 
     # --- the picture follows the camera -------------------------------
     # Two scenes on one canvas would fight over it and the picture
     # would stand still.
-    before = drawn(stage.screenshot())
+    before = stage.screenshot()
     page.evaluate("""() => {
-        const av = window.miaAvatar;
-        av.camera.position.set(0, 11.7, 16);
-        av.camera.lookAt(0, 10.9, -1.4);
+        const av = window.miaAvatarFor('mia-look-canvas');
+        av.camera.position.set(0.8, 1.6, 3.4);
+        av.camera.lookAt(0, 0.4, 0);
     }""")
     page.wait_for_timeout(1500)
-    after = drawn(stage.screenshot())
-    check("the picture follows the camera", abs(after - before) > 3,
-          f"{before}% -> {after}%")
+    after = stage.screenshot()
+    diff = changed(before, after)
+    check("the picture follows the camera", diff > 5, f"{diff}% different")
 
     page.screenshot(path=str(OUT / "look_page.png"))
 
@@ -125,11 +146,13 @@ with sync_playwright() as pw:
         page.wait_for_timeout(3500)
         try:
             page.wait_for_function(
-                "() => window.miaAvatar && window.miaAvatar.ready === true",
+                "() => window.miaAvatarFor('mia-look-canvas')"
+                " && window.miaAvatarFor('mia-look-canvas').ready === true",
                 timeout=30000)
         except Exception:  # noqa: BLE001
             pass
-        url = page.evaluate("() => window.miaAvatar.modelUrl")
+        url = page.evaluate(
+            "() => window.miaAvatarFor('mia-look-canvas').modelUrl")
         percent = drawn(page.locator("#mia-look-stage").first.screenshot())
         if percent <= 5:
             empty.append(url[-24:])

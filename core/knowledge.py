@@ -17,11 +17,11 @@ The database is a plain SQLite file - nothing to install, nothing to
 run.
 """
 
-import json
 import math
 import re
 import sqlite3
 import threading
+import time
 import unicodedata
 from pathlib import Path
 
@@ -66,6 +66,48 @@ def _connect():
     return con
 
 
+#: The parts of the database that are in memory.  A search used to
+#: read and unpack *every* vector on every question - with a few
+#: thousand pieces that took seconds.  The cache holds the rows for a
+#: few seconds and is thrown away when something is written.
+_cache: dict = {"rows": None, "at": 0.0, "kind": ""}
+_CACHE_TTL = 10.0
+
+
+def _invalidate():
+    with _lock:
+        _cache["rows"] = None
+        _cache["at"] = 0.0
+
+
+def _rows(kind: str = ""):
+    """The pieces of the knowledge - from the cache when possible."""
+    now = time.time()
+    with _lock:
+        fresh = (_cache["rows"] is not None
+                 and _cache["kind"] == kind
+                 and now - _cache["at"] < _CACHE_TTL)
+        if fresh:
+            return _cache["rows"]
+    try:
+        with _lock, _connect() as con:
+            if kind:
+                cur = con.execute(
+                    "SELECT title, source, kind, text, vec FROM chunks "
+                    "WHERE kind=?", (kind,))
+            else:
+                cur = con.execute(
+                    "SELECT title, source, kind, text, vec FROM chunks")
+            rows = cur.fetchall()
+    except Exception:
+        return []
+    with _lock:
+        _cache["rows"] = rows
+        _cache["kind"] = kind
+        _cache["at"] = now
+    return rows
+
+
 def stats() -> dict:
     """How much Mia knows."""
     out = {"chunks": 0, "sources": 0, "files": 0, "chats": 0}
@@ -98,6 +140,7 @@ def clear(kind: str = "") -> int:
             con.commit()
     except Exception:
         pass
+    _invalidate()
     return n
 
 
@@ -117,6 +160,7 @@ def drop_source(source: str, kind: str = "") -> int:
             con.commit()
     except Exception:
         pass
+    _invalidate()
     return n
 
 
@@ -145,13 +189,21 @@ def _hash_vec(text: str, dim: int = DIM) -> list:
 
 
 def _gemini_key() -> str:
+    """The key of Gemini - the one that has to be there for the
+    embeddings.
+
+    The key of the *first* provider that has one is not enough: a user
+    with a Groq key and a Gemini key would give the Groq key to
+    Gemini, and the embeddings would never work.
+    """
     try:
         from core import config
         cfg = config.load()
-        for name, info in (cfg.get("providers") or {}).items():
-            key = (info.get("key") or "").strip()
-            if key:
-                return key
+        providers = cfg.get("providers") or {}
+        gem = providers.get("gemini") or providers.get("google") or {}
+        key = (gem.get("key") or "").strip()
+        if key:
+            return key
     except Exception:
         pass
     import os
@@ -238,8 +290,17 @@ def _unpack(blob) -> list:
 
 
 def _cosine(a: list, b: list) -> float:
-    if not a or not b or len(a) != len(b):
+    """The similarity of two vectors.
+
+    The vectors can have different lengths: Gemini gives 3072 values,
+    the local fallback 384.  Two different lengths used to mean 0.0 -
+    the whole knowledge would have gone quiet the moment the key was
+    missing.  The common part is compared instead.
+    """
+    if not a or not b:
         return 0.0
+    if len(a) != len(b):
+        a, b = a[:min(len(a), len(b))], b[:min(len(a), len(b))]
     dot = sum(x * y for x, y in zip(a, b))
     na = math.sqrt(sum(x * x for x in a)) or 1.0
     nb = math.sqrt(sum(y * y for y in b)) or 1.0
@@ -297,6 +358,7 @@ def index_text(source: str, title: str, text: str, kind: str = "file",
             con.commit()
     except Exception:
         return 0
+    _invalidate()
     return len(pieces)
 
 
@@ -341,18 +403,8 @@ def search(query: str, k: int = 5, kind: str = "") -> list:
         return []
     qvec = embed(query)
     words = set(_tokens(query))
-    rows = []
-    try:
-        with _lock, _connect() as con:
-            if kind:
-                cur = con.execute(
-                    "SELECT title, source, kind, text, vec FROM chunks "
-                    "WHERE kind=?", (kind,))
-            else:
-                cur = con.execute(
-                    "SELECT title, source, kind, text, vec FROM chunks")
-            rows = cur.fetchall()
-    except Exception:
+    rows = _rows(kind)
+    if not rows:
         return []
     scored = []
     for title, source, ckind, text, blob in rows:

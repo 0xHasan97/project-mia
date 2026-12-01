@@ -6,7 +6,7 @@ import json
 
 from core.skills import (
     get_skills_manager, Skill, SkillCategory, SkillLevel, AgentSettings,
-    get_default_settings, resolve_category, resolve_level,
+    resolve_category, resolve_level,
 )
 
 

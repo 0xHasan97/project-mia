@@ -3,10 +3,9 @@
 import time
 import json
 import csv
-import os
 import threading
 from dataclasses import dataclass, field
-from datetime import datetime, timedelta
+from datetime import datetime
 from typing import Dict, List, Optional, Any
 from pathlib import Path
 from collections import defaultdict
@@ -352,11 +351,6 @@ class Telemetry:
                         "success": m.success,
                         "error_msg": m.error_msg or "",
                     })
-
-    @classmethod
-    def get_instance(cls) -> 'Telemetry':
-        """Get global telemetry instance."""
-        return cls()
 
 
 def with_operations(op_name: str, metadata: Optional[Dict] = None, telemetry: Optional[Telemetry] = None):

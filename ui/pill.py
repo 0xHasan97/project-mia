@@ -799,29 +799,34 @@ PILL_JS = r"""
                 e.preventDefault();
             }
         }, true);
-        var pillEl = doc.getElementById("mia-pill");
-        if (pillEl) {
-            ["dragenter", "dragover"].forEach(function (name) {
-                pillEl.addEventListener(name, function (e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    pillEl.classList.add("dropping");
-                });
+    }
+    // The listeners for the drop belong to the *element* - Streamlit
+    // can replace the chat bar at any moment.  A flag on the window
+    // would keep them from being attached to the new one, and the
+    // drop would stop working.
+    var pillEl = doc.getElementById("mia-pill");
+    if (pillEl && pillEl.__miaDropWired !== true) {
+        pillEl.__miaDropWired = true;
+        ["dragenter", "dragover"].forEach(function (name) {
+            pillEl.addEventListener(name, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                pillEl.classList.add("dropping");
             });
-            ["dragleave", "drop"].forEach(function (name) {
-                pillEl.addEventListener(name, function (e) {
-                    e.preventDefault();
-                    e.stopPropagation();
-                    pillEl.classList.remove("dropping");
-                });
+        });
+        ["dragleave", "drop"].forEach(function (name) {
+            pillEl.addEventListener(name, function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                pillEl.classList.remove("dropping");
             });
-            pillEl.addEventListener("drop", function (e) {
-                var dt = e.dataTransfer;
-                if (dt && dt.files && dt.files.length) {
-                    attachFiles(dt.files);
-                }
-            });
-        }
+        });
+        pillEl.addEventListener("drop", function (e) {
+            var dt = e.dataTransfer;
+            if (dt && dt.files && dt.files.length) {
+                attachFiles(dt.files);
+            }
+        });
     }
 
     // --- Mic (dictation) ---

@@ -23,7 +23,7 @@ router and the capability selector speak the same language.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Optional
 
 from core.capability_selector import TaskType

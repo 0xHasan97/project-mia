@@ -6,7 +6,7 @@ Also drives the injected chat-box pill in a real browser:
 * the page contains no mojibake (double-encoded UTF-8),
 * the skills menu switches to the Skills mode,
 * the sidebar popover switches back to Chat,
-* the mic button switches to the Voice mode.
+* the microphone of the chat bar records.
 
 Run:  .venv\\Scripts\\python.exe verify_app.py
 """
@@ -62,8 +62,14 @@ def switch_from_sidebar(page, label):
 
 def main():
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=True)
-        page = browser.new_page(viewport={"width": 1400, "height": 900})
+        browser = p.chromium.launch(
+            headless=True,
+            args=["--use-fake-ui-for-media-stream",
+                  "--use-fake-device-for-media-stream",
+                  "--autoplay-policy=no-user-gesture-required"])
+        context = browser.new_context(viewport={"width": 1400, "height": 900},
+                                      permissions=["microphone"])
+        page = context.new_page()
         page.goto(URL, wait_until="domcontentloaded", timeout=30000)
         page.wait_for_timeout(8000)
 
@@ -110,12 +116,26 @@ def main():
         switch_from_sidebar(page, "Chat")
         check("the sidebar switches back to Chat", pill_visible(page))
 
-        # Mic button -> Voice mode
+        # The microphone dictates - it does not open a page any more
+        # (the wake word and the voice page are gone).
         if pill_visible(page):
             page.click("#mia-mic")
-            page.wait_for_timeout(4500)
-            check("mic button switches to the Voice mode",
-                  "Voice" in body_text(page) and not pill_visible(page))
+            page.wait_for_timeout(2500)
+            recording = page.evaluate(
+                """() => {
+                    const b = document.getElementById('mia-mic');
+                    return b ? b.classList.contains('rec') : false;
+                }""")
+            check("the microphone starts recording", recording)
+            page.click("#mia-mic")
+            page.wait_for_timeout(3000)
+            stopped = page.evaluate(
+                """() => {
+                    const b = document.getElementById('mia-mic');
+                    return b ? !b.classList.contains('rec') : true;
+                }""")
+            check("the microphone stops again", stopped)
+            check("the chat box is still there", pill_visible(page))
 
         browser.close()
 

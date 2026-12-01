@@ -8,7 +8,6 @@ from core import grok
 from core import projects as proj_mod
 from core import automations as auto_mod
 from core import state as state_mod
-from core import memory as memory_mod
 from core.handlers import describe_image, image_mime
 
 
@@ -168,6 +167,11 @@ def automations(agent):
                 auto_mod.add(name.strip(), tpl.strip(), (icon or "⚙️").strip(),
                              trigger=trigger, schedule=schedule.strip())
                 st.rerun()
+            if (trigger != "manual" and schedule.strip()
+                    and not auto_mod.parse_schedule(schedule)):
+                st.warning("Mia does not understand that schedule. Use "
+                           "`every 30 min`, `daily at 09:00` or "
+                           "`weekly on monday at 09:00`.")
 
     items = auto_mod.load()
     for item in items:
@@ -177,6 +181,8 @@ def automations(agent):
         head = f"{item['icon']}  {item['name']}"
         if trigger != "manual" and item.get("enabled"):
             head += f"  ⏰ {nxt.strftime('%d.%m. %H:%M') if nxt else '—'}"
+            if not nxt:
+                head += "  ⚠️"
         with st.expander(head):
             st.code(item["template"], language=None)
 
@@ -210,6 +216,17 @@ def automations(agent):
             if item.get("last_run"):
                 st.caption(f"last run: {item['last_run']}")
 
+            # An automation with variables waits for the values - it
+            # must not ask the model about an empty {url}.
+            try:
+                from core import scheduler as sched_mod
+                waiting = sched_mod.missing_values(item)
+            except Exception:
+                waiting = []
+            if waiting and trigger != "manual":
+                st.caption("It waits for the values you fill in below "
+                           "(" + ", ".join(waiting) + ").")
+
             # --- the variables ---
             values = {}
             for v in item["variables"]:
@@ -218,6 +235,9 @@ def automations(agent):
             c1, c2 = st.columns([1, 5])
             with c1:
                 if st.button("▶️ Run", type="primary", key=f"run_{uid}"):
+                    # The values are remembered - the scheduled run
+                    # needs them as well.
+                    auto_mod.set_values(uid, values)
                     prompt = auto_mod.render_template(item, values)
                     from ui.chat import stream_reply
                     stream_reply(agent, prompt)
@@ -235,7 +255,7 @@ def automations(agent):
             with st.expander(f"{r.get('icon', '⚙️')}  {r.get('name', '')}  "
                              f"—  {r.get('t', '')[:16].replace('T', ' ')}"):
                 if r.get("error"):
-                    st.error(r["error"])
+                    st.warning(r["error"])
                 st.markdown(r.get("answer") or "_(no answer)_")
         if st.button("🧹 Clear the list", key="clear_runs"):
             auto_mod.clear_runs()

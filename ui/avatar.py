@@ -807,6 +807,7 @@ SCENE_JS = r"""
     return {
       scene: scene,
       camera: camera,
+      canvas: canvas,
       THREE: THREE,
       turntable: turntable,
       user: user,
@@ -1217,6 +1218,7 @@ SCENE_JS = r"""
   var api = {
     ready: false,
     mode: "pending",
+    canvasId: CFG.canvasId || "",
     get state() { return CFG.state; },
     get modelUrl() { return CFG.modelUrl; },
     get modelKind() { return CFG.modelKind; },
@@ -1224,6 +1226,7 @@ SCENE_JS = r"""
     get user() { return sceneRef ? sceneRef.user : null; },
     get scene() { return sceneRef ? sceneRef.scene : null; },
     get camera() { return sceneRef ? sceneRef.camera : null; },
+    get canvas() { return sceneRef ? sceneRef.canvas : null; },
     turn: function (yaw, pitch) {
       if (!sceneRef) { return; }
       if (typeof yaw === "number") { sceneRef.user.yaw = yaw; }
@@ -1264,7 +1267,44 @@ SCENE_JS = r"""
     hide: function () { api.show(false); },
     label: paintLabel,
   };
-  window.miaAvatar = api;
+  // There can be several scenes on one page: the small one in the
+  // corner, the big one of the live call and the preview of the look
+  // page.  They used to fight over one global - the last one that was
+  // loaded took the name, and the others could not be reached any
+  // more.  Every scene gets its own place now.
+  window.miaAvatars = window.miaAvatars || {};
+  if (CFG.canvasId) {
+    window.miaAvatars[CFG.canvasId] = api;
+  }
+  // The scenes of the canvases that are gone are thrown out - the
+  // look page gives every model its own canvas.
+  try {
+    for (var oldKey in window.miaAvatars) {
+      var oldApi = window.miaAvatars[oldKey];
+      if (oldApi && oldApi.canvas && !oldApi.canvas.isConnected) {
+        delete window.miaAvatars[oldKey];
+      }
+    }
+  } catch (e) {}
+  // "window.miaAvatar" means the avatar of the page - the one in the
+  // corner.  A preview does not take that name away from it.
+  if (CFG.canvasId === "mia-avatar-dock-canvas" || !window.miaAvatar) {
+    window.miaAvatar = api;
+  }
+  window.miaAvatarFor = function (id) {
+    if (!id) { return window.miaAvatar; }
+    if (window.miaAvatars && window.miaAvatars[id]) {
+      return window.miaAvatars[id];
+    }
+    // The look page gives every model its own canvas (the name ends
+    // with a digest), so a part of the name is enough.
+    if (window.miaAvatars) {
+      for (var key in window.miaAvatars) {
+        if (key.indexOf(id) === 0) { return window.miaAvatars[key]; }
+      }
+    }
+    return window.miaAvatar;
+  };
 
   function poll() {
     if (!CFG.poll || CFG.sticky) { return; }

@@ -6,7 +6,7 @@ import streamlit as st
 from core import state as state_mod
 from core.agent import ask, stream as stream_agent
 from core.handlers import extract_text, describe_image, image_mime
-from core.skills import get_skills_manager, Skill
+from core.skills import get_skills_manager
 from ui import avatar as avatar_mod
 from ui import message as msg_mod
 
@@ -245,7 +245,8 @@ def stream_reply(agent, user_text, extra_context="",
                     reasoning += chunk
                     ph.markdown(f'<div class="think-panel">'
                                 f'<div class="lbl">Reasoning</div>'
-                                f'{reasoning}</div>', unsafe_allow_html=True)
+                                f'{msg_mod.escape(reasoning)}</div>',
+                                unsafe_allow_html=True)
             except Exception as e:
                 reasoning = f"[reasoning failed: {e}]"
         state_mod.add_msg(st, "think", reasoning)
@@ -401,34 +402,60 @@ def render(agent):
                 key="chat_attachments")
             extra = ""
             if ups:
+                # A file is indexed once - not on every rerun.  The
+                # embedding of a file costs money and time, and the
+                # page reruns on every letter the user types.
+                done_files = st.session_state.get("_chat_files_done", {})
+                if not isinstance(done_files, dict):
+                    done_files = {}
                 for f in ups:
                     data = f.read()
+                    # The name and the size are not enough - two files
+                    # can have both the same.  A little bit of the
+                    # content tells them apart.
+                    import hashlib
+                    mark = (f"{f.name}:{len(data)}:"
+                            f"{hashlib.sha1(data[:4096]).hexdigest()[:8]}")
                     if f.name.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                        if mark in done_files:
+                            extra += done_files[mark]
+                            continue
                         try:
-                            extra += f"\n[IMAGE: {f.name}]\n" + \
-                                describe_image(data, "Describe this image.",
-                                              mime_type=image_mime(f.name)) + "\n"
+                            piece = (f"\n[IMAGE: {f.name}]\n"
+                                     + describe_image(
+                                         data, "Describe this image.",
+                                         mime_type=image_mime(f.name))
+                                     + "\n")
                         except Exception as e:
-                            extra += f"\n[IMAGE: {f.name}] (vision failed: {e})\n"
+                            piece = (f"\n[IMAGE: {f.name}] "
+                                     f"(vision failed: {e})\n")
+                        done_files[mark] = piece
+                        extra += piece
                     else:
                         # The whole file goes into the knowledge of
                         # Mia - from now on she can be asked about it.
+                        if mark in done_files:
+                            extra += done_files[mark]
+                            continue
                         try:
                             from core import knowledge as knowledge_mod
                             n = knowledge_mod.index_file(f.name, data)
                             if n:
-                                extra += (f"\n[FILE: {f.name}]\n"
-                                          f"(indexed - {n} pieces, Mia can "
-                                          f"answer questions about it)\n")
+                                piece = (f"\n[FILE: {f.name}]\n"
+                                         f"(indexed - {n} pieces, Mia can "
+                                         f"answer questions about it)\n")
                             else:
                                 txt = extract_text(f.name, data)
-                                extra += f"\n[FILE: {f.name}]\n{txt[:6000]}\n"
+                                piece = f"\n[FILE: {f.name}]\n{txt[:6000]}\n"
                         except Exception as e:
                             try:
                                 txt = extract_text(f.name, data)
-                                extra += f"\n[FILE: {f.name}]\n{txt[:6000]}\n"
+                                piece = f"\n[FILE: {f.name}]\n{txt[:6000]}\n"
                             except Exception:
-                                extra += f"\n[FILE: {f.name}] (error: {e})\n"
+                                piece = f"\n[FILE: {f.name}] (error: {e})\n"
+                        done_files[mark] = piece
+                        extra += piece
+                st.session_state["_chat_files_done"] = done_files
             st.session_state["_chat_extra"] = extra
 
     # Handle pending prompt from prompt library

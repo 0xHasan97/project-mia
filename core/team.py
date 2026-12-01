@@ -13,7 +13,6 @@ extra model.  What makes it fast is that they run in parallel.
 from __future__ import annotations
 
 import concurrent.futures
-import re
 import time
 from typing import List, Optional
 

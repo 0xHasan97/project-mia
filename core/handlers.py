@@ -1,6 +1,6 @@
 """File, voice, vision, screen."""
 
-import asyncio, io, os, tempfile, uuid
+import io, os, uuid
 from pathlib import Path
 from dotenv import load_dotenv
 load_dotenv()
@@ -97,14 +97,29 @@ def transcribe_file(data):
 
 
 def _detect_audio_ext(data):
+    """The kind of audio the browser sent.
+
+    The chat bar records with ``MediaRecorder`` - Chrome and Edge
+    write WebM, Safari writes MP4.  A file that is called ".wav" but
+    holds WebM is refused by the speech API, so the name has to be
+    right.
+    """
+    if not data:
+        return ".wav"
     if data[:4] == b'RIFF' and data[8:12] == b'WAVE':
         return ".wav"
-    if data[:2] == b'ID' and data[3:5] == b'3':
+    if data[:2] == b'ID':
         return ".mp3"
-    if data[:4] in (b'\x00\x00\x00\x20ftyp', b'ftyp'):
+    if data[:4] == b'\x1a\x45\xdf\xa3':
+        # WebM / Matroska (what MediaRecorder writes).
+        return ".webm"
+    if data[4:8] == b'ftyp':
+        # MP4 / M4A - the box starts after the length.
         return ".m4a"
     if data[:3] == b'Ogg':
         return ".ogg"
+    if data[:4] == b'\x1f\x8b\x08\x00':
+        return ".mp3"
     return ".wav"
 
 
@@ -122,9 +137,7 @@ def transcribe_audio(audio_bytes):
     if not groq:
         # Fallback: use LLM provider for simple transcription
         try:
-            from core import brain
             from core import config
-            cfg = config.load()
             active = config.active_providers()
             if active:
                 # Use the LLM directly for transcription via vision/audio

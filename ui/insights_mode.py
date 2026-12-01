@@ -31,6 +31,10 @@ def _bars(recent) -> str:
     for r, secs in zip(recent, times):
         width = max(2, int(secs / longest * 100))
         label = (r.get("t", "") or "")[-8:].replace("T", " ")
+        # The label comes from a file - it must not be able to bring
+        # HTML into the page.
+        label = (label.replace("&", "&amp;").replace("<", "&lt;")
+                 .replace(">", "&gt;"))
         color = "#f87171" if r.get("error") else "#60a5fa"
         rows.append(
             f'<div style="display:flex;align-items:center;gap:8px;'

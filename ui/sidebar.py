@@ -4,7 +4,6 @@ import streamlit as st
 
 from core.state import new_conv
 from core import config as config_mod
-from core import memory as memory_mod
 from core.rea_integration.manager import get_rea_manager
 from ui.chat_management import render_chat_list
 from ui.chat_settings import (effective_personality, effective_fun_mode)
@@ -115,11 +114,8 @@ def _render_look_picker():
 def render():
     _init()
 
-    mem = memory_mod.load()
-    # Per-chat overrides win over the global defaults; see
-    # ui.chat_settings.effective_*().
-    personality = mem.get("default_personality", "Assistant")
-    fun_mode = mem.get("fun_mode", "Normal")
+    # The personality and the fun mode are read in ui.chat_settings
+    # (effective_*): a chat can have its own.
 
     with st.container(key="mia_chat_toggles_hidden"):
         st.checkbox("Think mode", value=False, key="toggle_think")

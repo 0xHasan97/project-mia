@@ -262,14 +262,21 @@ class _TaskRouter(RunnableSerializable):
         last = None
         ranked, _task = self._ranked(_last_text(input))
         for _s, cand, llm in ranked:
+            spoken = False
             try:
-                yield from self._bound(llm).stream(input, config=config,
-                                                   **kwargs)
+                for chunk in self._bound(llm).stream(input, config=config,
+                                                     **kwargs):
+                    spoken = True
+                    yield chunk
                 _remember(cand)
                 return
             except Exception as e:  # noqa: BLE001
                 self._failed(cand, llm, e)
                 last = e
+                if spoken:
+                    # Half an answer is already on the screen - a
+                    # second model would only add a second answer.
+                    raise
         if last is not None:
             raise last
         raise RuntimeError("No models available")
@@ -278,15 +285,19 @@ class _TaskRouter(RunnableSerializable):
         last = None
         ranked, _task = self._ranked(_last_text(input))
         for _s, cand, llm in ranked:
+            spoken = False
             try:
                 async for chunk in self._bound(llm).astream(
                         input, config=config, **kwargs):
+                    spoken = True
                     yield chunk
                 _remember(cand)
                 return
             except Exception as e:  # noqa: BLE001
                 self._failed(cand, llm, e)
                 last = e
+                if spoken:
+                    raise
         if last is not None:
             raise last
         raise RuntimeError("No models available")
@@ -408,7 +419,7 @@ class _Fallback(RunnableSerializable):
         raise RuntimeError("No models available")
 
 
-def _router_models(cfg, temperature, limit=10):
+def _router_models(cfg, temperature, limit=24):
     """Build the models of the task router.
 
     Every model of every provider that is switched on gets a LangChain

@@ -21,6 +21,9 @@ LIGHT_CSS = r"""
     --mia-text: #16161c;
     --mia-text-dim: #5c5c68;
     --mia-line: rgba(20, 20, 40, 0.12);
+    --mia-collapse-bg: rgba(255, 255, 255, 0.92);
+    --mia-collapse-border: rgba(20, 20, 40, 0.14);
+    --mia-collapse-fg: #2a2a33;
 }
 
 /* --- the surfaces --- */
@@ -225,6 +228,85 @@ section[data-testid="stSidebar"] [data-testid="stSelectbox"] * {
 }
 hr, [data-testid="stDivider"] {
     border-color: var(--mia-line) !important;
+}
+
+/* --- the buttons of the sidebar ---
+   The dark theme paints them black.  On white that looks like a
+   hole in the page - and the pinned items were so light that they
+   could hardly be read. */
+[data-testid="stSidebar"] [class*="st-key-catpop_"] button[kind] {
+    background: linear-gradient(90deg, rgba(255, 255, 255, 0.95) 0%,
+                                rgba(243, 243, 248, 0.95) 100%) !important;
+    border: 1px solid var(--mia-line) !important;
+    color: var(--mia-text) !important;
+    box-shadow: 0 1px 2px rgba(20, 20, 40, 0.10) !important;
+}
+[data-testid="stSidebar"] [class*="st-key-catpop_"] button[kind]:hover {
+    background: #4D6BFE !important;
+    border-color: #4D6BFE !important;
+    color: #FFFFFF !important;
+    box-shadow: 0 0 0 3px rgba(77, 107, 254, 0.25) !important;
+}
+[data-testid="stSidebar"] [class*="st-key-catpop_"]:has(.cat-pop-active) button[kind] {
+    background: linear-gradient(90deg, rgba(77, 107, 254, 0.16) 0%,
+                                rgba(77, 107, 254, 0.06) 100%) !important;
+    border: 1px solid rgba(77, 107, 254, 0.45) !important;
+    box-shadow: none !important;
+}
+[data-testid="stSidebar"] [class*="st-key-catpop_"] button[kind] p,
+[data-testid="stSidebar"] [class*="st-key-catpop_"] button[kind] span {
+    color: inherit !important;
+}
+[data-testid="stSidebar"] [class*="st-key-pinned_"] button[kind],
+[data-testid="stSidebar"] [class*="st-key-export_md"] button[kind],
+[data-testid="stSidebar"] [class*="st-key-export_pdf_btn"] button[kind],
+[data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button[kind] {
+    background: rgba(255, 255, 255, 0.92) !important;
+    border: 1px solid var(--mia-line) !important;
+    color: var(--mia-text) !important;
+    box-shadow: 0 1px 2px rgba(20, 20, 40, 0.08) !important;
+}
+[data-testid="stSidebar"] [class*="st-key-pinned_"] button p,
+[data-testid="stSidebar"] [class*="st-key-pinned_"] button span,
+[data-testid="stSidebar"] [class*="st-key-export_md"] button p,
+[data-testid="stSidebar"] [class*="st-key-export_md"] button span,
+[data-testid="stSidebar"] [class*="st-key-export_pdf_btn"] button p,
+[data-testid="stSidebar"] [class*="st-key-export_pdf_btn"] button span,
+[data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button p,
+[data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button span {
+    color: var(--mia-text) !important;
+}
+[data-testid="stSidebar"] [class*="st-key-pinned_"] button[kind]:hover,
+[data-testid="stSidebar"] [class*="st-key-export_md"] button[kind]:hover,
+[data-testid="stSidebar"] [class*="st-key-export_pdf_btn"] button[kind]:hover,
+[data-testid="stSidebar"] [class*="st-key-export_pdf_dl"] button[kind]:hover {
+    background: #4D6BFE !important;
+    border-color: #4D6BFE !important;
+    color: #FFFFFF !important;
+}
+[data-testid="stSidebar"] [class*="st-key-pinned_"] button[kind="primary"] {
+    background: linear-gradient(90deg, rgba(77, 107, 254, 0.16) 0%,
+                                rgba(77, 107, 254, 0.06) 100%) !important;
+    border: 1px solid rgba(77, 107, 254, 0.45) !important;
+    color: #2f4fbf !important;
+    box-shadow: none !important;
+}
+[data-testid="stSidebar"] [class*="st-key-new_chat"] button[kind] {
+    background: #4D6BFE !important;
+    background-image: none !important;
+    border: 1px solid #4D6BFE !important;
+    color: #FFFFFF !important;
+}
+/* The little status line at the bottom of the sidebar. */
+[data-testid="stSidebar"] .status-dot { box-shadow: none !important; }
+/* The button that folds the sidebar away is black on the dark
+   theme - on white it was a black square in the corner. */
+[data-testid="stSidebarCollapsedControl"] button,
+button[data-testid="stSidebarCollapsedControl"] {
+    background: rgba(255, 255, 255, 0.92) !important;
+    color: var(--mia-text) !important;
+    border: 1px solid var(--mia-line) !important;
+    box-shadow: 0 1px 3px rgba(20, 20, 40, 0.12) !important;
 }
 </style>
 """

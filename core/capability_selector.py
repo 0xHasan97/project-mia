@@ -336,7 +336,6 @@ class CapabilitySelector:
         # Score each capability
         scored: List[Tuple[CapabilitySpec, float]] = []
         budget_factor = context.get("budget", 1.0) if context else 1.0  # 1.0 = no budget constraint
-        explicit = context.get("explicit", False) if context else False
 
         for cap_key, cap_spec in filtered.items():
             # Skip if not supported

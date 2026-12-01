@@ -33,7 +33,7 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from core.model_files import (CONVERT, MAX_TEXTURE, convert_texture,  # noqa: E402
+from core.model_files import (CONVERT, convert_texture,  # noqa: E402
                               patch_pmx_references, shrink_texture)
 
 MODELS = ROOT / "models"

@@ -1,6 +1,5 @@
 """Security Insights - Security scanning and vulnerability assessment (ECC-inspired)."""
 
-import os
 import json
 import subprocess
 import threading

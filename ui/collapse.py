@@ -68,9 +68,11 @@ COLLAPSE_JS = r"""
     // ============================================================
     //  Our own visible buttons (styled exactly like v18's blue box)
     // ============================================================
-    const BASE_BG = "#141414";
-    const BASE_BORDER = "#2a2a2e";
-    const BASE_COLOR = "#ccc";
+    // The colours come from the page: the light theme gives its own
+    // values, and nobody has to know about the other theme here.
+    const BASE_BG = "var(--mia-collapse-bg, #141414)";
+    const BASE_BORDER = "var(--mia-collapse-border, #2a2a2e)";
+    const BASE_COLOR = "var(--mia-collapse-fg, #cccccc)";
     const HOVER_BG = "#4D6BFE";
     const HOVER_GLOW = "0 0 0 4px rgba(77,107,254,0.25), 0 0 24px rgba(77,107,254,0.55)";
 

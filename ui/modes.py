@@ -1,13 +1,10 @@
 """Imagine, Library, Screen, Canvas, Prompts, Memory."""
 
 import os
-from datetime import datetime
 from pathlib import Path as _P
 import streamlit as st
 
-from core.state import conv, add_msg
-from core.handlers import (capture_screen, describe_image, extract_text,
-                           image_mime)
+from core.handlers import (capture_screen, describe_image, extract_text)
 from core import memory as memory_mod
 from core import prompts as prompt_mod
 from core import imagegen

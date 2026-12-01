@@ -3,7 +3,6 @@ REA tab for Mia's Streamlit UI.
 """
 
 import streamlit as st
-from typing import List
 
 from core.rea_integration.manager import get_rea_manager, ReaManager
 

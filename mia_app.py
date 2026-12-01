@@ -20,7 +20,6 @@ Run with ``python mia_app.py`` or ``uvicorn mia_app:app``.
 from __future__ import annotations
 
 import asyncio
-import json
 import os
 import sys
 from contextlib import asynccontextmanager

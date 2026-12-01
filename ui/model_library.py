@@ -19,7 +19,7 @@ import unicodedata
 from pathlib import Path
 
 from core.model_files import (MODEL_SUFFIXES, TEXTURE_SUFFIXES,
-                              kind_of, prepare_folder)
+                              prepare_folder)
 
 #: Where the models live (see ``ui/avatar.py``).
 MODELS_DIR = Path(__file__).resolve().parent.parent / "models" / "avatars"

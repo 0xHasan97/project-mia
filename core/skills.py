@@ -1,13 +1,11 @@
 """Skills System - Reusable agent configurations (ECC-inspired)."""
 
 import json
-import os
 import threading
 from dataclasses import dataclass, field, asdict
 from datetime import datetime
-from typing import Dict, List, Optional, Any, Callable
+from typing import Dict, List, Optional, Any
 from pathlib import Path
-import uuid
 from enum import Enum
 import copy
 

@@ -30,9 +30,17 @@ def _agent(cfg_hash, prompt, model, search, active_skills=None, active_skill_set
                        active_skill_settings=active_skill_settings)
 
 
+def _personality():
+    """The personality of Mia - the one the user chose."""
+    try:
+        from ui.chat_settings import effective_personality
+        return effective_personality()
+    except Exception:
+        return st.session_state.get("personality", "Assistant")
+
+
 def _prompt(name, fun_mode):
     base = PERSONALITIES.get(name, PERSONALITIES["Assistant"])
-    mem = memory_mod.load()
     prefix = memory_mod.build_memory_prefix()
     style = RESPONSE_STYLES.get(effective_response_style(), "")
     extra = effective_extra_prompt()
@@ -101,7 +109,6 @@ def main():
     # Building it imports langchain and langgraph, and that took more
     # than a second.  Only the pages that really talk to a model need
     # it - Insights, Look, Settings and the memory pages do not.
-    think = st.session_state.get("toggle_think", False)
     search = st.session_state.get("toggle_search", True)
     prompt_text = _prompt(personality, fun_mode)
     cfg_hash = config_mod.config_hash()
@@ -236,7 +243,7 @@ def _dispatch(mode, need_agent, plugins):
             ask_fn=lambda msg, **kw: ask(agent, msg, c["thread_id"]),
             history=c["messages"],
             add_message_fn=lambda r, t: state_mod.add_msg(st, r, t),
-            personality=st.session_state.get("personality", "Assistant"),
+            personality=_personality(),
             thread_id=c["thread_id"],
         )
         try:

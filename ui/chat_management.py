@@ -3,7 +3,7 @@
 import streamlit as st
 
 from core.state import (
-    delete_conv, search_convs, rename_conv, toggle_pin, new_conv,
+    delete_conv, search_convs, rename_conv, toggle_pin,
 )
 
 

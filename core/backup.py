@@ -1,7 +1,8 @@
 """Backup and restore of Mia's data.
 
 A backup is one ZIP file with the chats, the memory, the projects, the
-automations and the prompt library.  The API keys are **not** in it -
+automations, the prompt library and the **knowledge** (what Mia knows
+about the files and the chats).  The API keys are **not** in it -
 a backup is meant to be moved around, and a key should never travel
 by accident.  The keys stay in ``data/providers.json`` and ``.env``.
 """
@@ -9,6 +10,7 @@ by accident.  The keys stay in ``data/providers.json`` and ``.env``.
 import io
 import json
 import os
+import sqlite3
 import zipfile
 from pathlib import Path
 
@@ -24,6 +26,13 @@ FILES = {
     "projects.json": DATA / "projects.json",
     "automations.json": DATA / "automations.json",
     "prompts.json": DATA / "prompts.json",
+    "mcp_servers.json": DATA / "mcp_servers.json",
+}
+
+#: The files that are not JSON but belong to the backup as well.
+#: The knowledge is Mia's memory - without it she forgets the files.
+BINARY = {
+    "knowledge.db": DATA / "knowledge.db",
 }
 
 #: The name of the file inside the ZIP that says what the backup is.
@@ -39,6 +48,27 @@ def _read_json(path: Path):
         return None
 
 
+def _checkpoint_db(path: Path) -> bool:
+    """Write the pages of the database into the file itself.
+
+    SQLite works in the WAL mode: the last changes are still in the
+    side files.  A copy of the database without them would be missing
+    the newest pieces.
+    """
+    try:
+        if not path.exists():
+            return False
+        con = sqlite3.connect(str(path), timeout=10)
+        try:
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+            con.commit()
+        finally:
+            con.close()
+        return True
+    except Exception:
+        return False
+
+
 def export_bytes() -> bytes:
     """A ZIP file with everything worth keeping."""
     from datetime import datetime
@@ -48,14 +78,29 @@ def export_bytes() -> bytes:
         for name, path in FILES.items():
             data = _read_json(path)
             if data is None:
-                missing.append(name)
+                if path.exists():
+                    # The file is there but not readable as JSON -
+                    # it is better than nothing.
+                    zf.writestr(name, path.read_text(encoding="utf-8"))
+                    included.append(name)
+                else:
+                    missing.append(name)
                 continue
             zf.writestr(name, json.dumps(data, indent=2, ensure_ascii=False))
             included.append(name)
+        for name, path in BINARY.items():
+            if not _checkpoint_db(path):
+                missing.append(name)
+                continue
+            try:
+                zf.writestr(name, path.read_bytes())
+                included.append(name)
+            except Exception:
+                missing.append(name)
         info = {
             "app": "Project Mia",
             "created": datetime.now().isoformat(timespec="seconds"),
-            "version": 1,
+            "version": 2,
             "files": sorted(included),
             "missing": sorted(missing),
             "note": "The API keys are not part of a backup.",
@@ -112,6 +157,23 @@ def restore(data: bytes, keep_keys: bool = True) -> dict:
                 tmp = target.with_suffix(".tmp")
                 tmp.write_text(payload, encoding="utf-8")
                 os.replace(tmp, target)
+                result["restored"].append(name)
+            for name in BINARY:
+                if name not in names:
+                    continue
+                target = BINARY[name]
+                tmp = target.with_suffix(".tmp")
+                tmp.write_bytes(zf.read(name))
+                os.replace(tmp, target)
+                # The side files of SQLite belong to the old
+                # database - they would only confuse it.
+                for extra in (target.with_name(target.name + "-wal"),
+                              target.with_name(target.name + "-shm")):
+                    try:
+                        if extra.exists():
+                            extra.unlink()
+                    except Exception:
+                        pass
                 result["restored"].append(name)
     except zipfile.BadZipFile:
         result["error"] = "That is not a ZIP file."

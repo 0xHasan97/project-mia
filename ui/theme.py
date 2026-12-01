@@ -15,6 +15,14 @@ BASE_CSS = """
     display: none !important;
 }
 
+/* The buttons of Mia (the one that folds the sidebar away) take
+   their colours from here - the light theme has its own. */
+:root {
+    --mia-collapse-bg: #141414;
+    --mia-collapse-border: #2a2a2e;
+    --mia-collapse-fg: #cccccc;
+}
+
 /* ============================================================
    SIDEBAR
    ============================================================ */

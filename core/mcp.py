@@ -179,15 +179,21 @@ class McpBridge:
             self._loop)
         return content_to_text(future.result(timeout=_TOOL_TIMEOUT))
 
-    def tools(self) -> List[StructuredTool]:
-        """LangChain tools backed by the live MCP session."""
+    def tools(self, prefix: str = "") -> List[StructuredTool]:
+        """LangChain tools backed by the live MCP session.
+
+        The *prefix* is put in front of the name that the model sees.
+        Two servers (or a server and Mia herself) can offer the same
+        name - and two functions with one name break the agent.
+        """
         out: List[StructuredTool] = []
         for spec in self._tool_defs:
             name = spec.name
             schema = normalise_schema(spec.inputSchema)
+            shown = prefix + out_name_safe_name(name)
             out.append(StructuredTool.from_function(
                 func=self._make_func(name),
-                name=name,
+                name=shown,
                 description=(spec.description
                              or f"the MCP tool '{name}' of {self.name}"),
                 args_schema=schema,
@@ -217,6 +223,20 @@ def out_name_safe(func, name: str):
         safe = "mcp_" + safe
     func.__name__ = safe
     return func
+
+
+def out_name_safe_name(name: str) -> str:
+    """A name for the model that cannot break the agent.
+
+    The name of the tool has to be a plain word (no dots, no dashes)
+    and it may not be one of Mia's own tools.
+    """
+    safe = "".join(ch if (ch.isalnum() or ch == "_") else "_" for ch in (name or ""))
+    if not safe:
+        safe = "tool"
+    if safe[0].isdigit():
+        safe = "t_" + safe
+    return safe
 
 
 # --------------------------------------------------------- the servers
@@ -291,7 +311,9 @@ def all_tools(start_timeout: float = 25.0) -> List[StructuredTool]:
         except Exception:
             continue
         try:
-            out.extend(b.tools())
+            # The prefix keeps the tools of the user apart from the
+            # tools of Mia and from the tools of another server.
+            out.extend(b.tools(prefix=f"mcp_{name}_"))
         except Exception:
             continue
     return out

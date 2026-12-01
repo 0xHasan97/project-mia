@@ -60,7 +60,7 @@ def _ensure_ids(items):
             changed = True
         for key, default in (("trigger", "manual"), ("schedule", ""),
                              ("enabled", False), ("last_run", ""),
-                             ("next_run", "")):
+                             ("next_run", ""), ("created", "")):
             if key not in i:
                 i[key] = default
                 changed = True
@@ -95,7 +95,8 @@ def add(name, template, icon="⚙️", trigger="manual", schedule=""):
             "icon": icon, "template": template,
             "variables": vars_, "trigger": trigger, "schedule": schedule,
             "enabled": trigger not in ("manual", ""),
-            "last_run": "", "next_run": ""}
+            "last_run": "", "next_run": "",
+            "created": datetime.now().isoformat(timespec="seconds")}
     items.append(item)
     save(items)
     return item
@@ -150,6 +151,28 @@ def mark_run(iid, at=None):
             save(items)
             return i
     return None
+
+
+def set_values(iid, values):
+    """Remember what the user filled in - the scheduled run uses it.
+
+    An automation like "Summarize: {url}" needs the url.  Without it
+    the scheduled run would ask the model about nothing - and cost
+    money for it.
+    """
+    items = load()
+    for i in items:
+        if i.get("id") == iid:
+            i["last_values"] = dict(values or {})
+            save(items)
+            return i
+    return None
+
+
+def values_of(item):
+    """The values of an automation (the last ones the user gave)."""
+    vals = item.get("last_values")
+    return dict(vals) if isinstance(vals, dict) else {}
 
 
 def render_template(item, values):
@@ -222,11 +245,15 @@ def next_run(item, now=None):
         return None
     kind, arg = plan
     if kind == "every":
-        last = item.get("last_run")
+        # The first run is measured from the last run - or from the
+        # moment the automation was made.  Without that, a fresh
+        # automation would wait for its own first run before it could
+        # ever run.
+        stamp = item.get("last_run") or item.get("created") or ""
         base = now
-        if last:
+        if stamp:
             try:
-                base = datetime.fromisoformat(last)
+                base = datetime.fromisoformat(stamp)
             except Exception:
                 base = now
         return base + timedelta(minutes=arg)

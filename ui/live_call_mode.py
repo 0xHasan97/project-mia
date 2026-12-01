@@ -279,7 +279,7 @@ def render(agent=None) -> None:
         mem["tts_voice"] = voice
         memory_mod.save(mem)
 
-    comp = _mount(voice)
+    _mount(voice)
 
     st.caption(
         "Calls need Mia started via `python mia_app.py` — that serves the "

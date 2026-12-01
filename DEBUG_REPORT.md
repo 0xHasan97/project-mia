@@ -2998,3 +2998,61 @@ the rest of the plan - tier by tier, each part with its proof.
 * `tests/e2e_sweep.py` - all 20 pages clean; `e2e_modes`, `e2e_flows`,
   `e2e_features`, `e2e_look`, `e2e_avatar`, `e2e_live`, `e2e_livecall`,
   `e2e_chat_layout`, `test_pill` - all OK.
+
+
+---
+
+## Round 29 - the bug hunt (19 bugs found, all fixed)
+
+Every part of Mia was read again - the new code of the tiers first,
+then the old code around it - with a linter, with the browser and with
+the tests.  Nineteen bugs, and every one of them has a test now.
+
+### The crashers
+
+| where | what happened | why |
+|---|---|---|
+| `python mia.py` | **UnboundLocalError** when Mia was already running | the address was built *after* the check that needed it |
+| `core/knowledge.py` | the knowledge went **completely quiet** when the key was missing | Gemini gives 3072 numbers, the fallback 384 - two different lengths meant "no similarity at all" |
+| `core/automations.py` | a **new automation never ran** | "every 30 min" was measured from the last run - and there was no last run yet |
+| `core/agent.py` (MCP) | an MCP server with a tool named `web_search` **broke the agent** | two functions with one name - the tools of a server now carry the name of their server |
+| `core/brain.py` | the router could write **two answers** (half of one, all of the next) | the failover after a stream that already said something |
+| `ui/avatar.py` | **the whole 3D avatar disappeared** | a word in a comment: `<digest>` - Streamlit drops every script that has a `<` before a letter |
+| `core/handlers.py` | the **dictation never worked** | the browser sends WebM, the server called it WAV - and the MP4 test looked at the wrong four bytes |
+| `core/scheduler.py` | an automation with `{url}` ran **with an empty url** | the values were never remembered - and it cost money for it |
+| `core/backup.py` | the backup had **no knowledge** in it | the file with what Mia knows was not in the ZIP |
+
+### The slow ones
+
+* **The health check froze the page for a minute** - the models are
+  asked **at the same time** now, with a progress bar.
+* **Every question read the whole knowledge** out of the database; the
+  pieces are now in memory for ten seconds.
+* **Every attachment was embedded again on every letter** the user
+  typed - a file is indexed once.
+* **The service worker kept the old files for ever** - the new ones
+  are fetched in the background now.
+* **The router only knew ten models** - twenty-four now, so the
+  strong ones cannot fall off the list.
+
+### The wrong ones
+
+* The **plugins** always got the personality "Assistant".
+* The **light theme** could not paint the buttons of the sidebar:
+  Streamlit's rules are stronger, so the rules of the light theme were
+  dead.  The "New chat" button was white text on a pale background,
+  the pinned items could hardly be read, and the button that folds the
+  sidebar away was a black square.
+* **What Mia writes** was put into the page as HTML - the text of the
+  thinking panel could have brought code with it.
+* The **look page** had two scenes fighting over one name: every
+  avatar now has its own place (`window.miaAvatars`).
+
+### The proof
+
+* `test_suite.py` - **407/407** (the new group `test_bug_fixes_round_29`
+  has one check per bug).
+* `tests/verify_all.py` - **21/21**.
+* `tests/e2e_sweep.py` - all 20 pages clean; `e2e_new`, `e2e_features`,
+  `e2e_flows`, `e2e_look`, `e2e_avatar`, `e2e_chat_layout`, `test_pill`,
+  `verify_app.py` - all OK.

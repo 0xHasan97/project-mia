@@ -70,10 +70,28 @@ def run_due(now=None) -> list:
     return done
 
 
+def missing_values(item) -> list:
+    """The variables of an automation that nobody filled in."""
+    from core import automations
+    values = automations.values_of(item)
+    return [v for v in (item.get("variables") or []) if not values.get(v)]
+
+
 def run_item(item) -> dict:
     """Run one automation and write down what it said."""
     from core import automations
-    prompt = automations.render_template(item, item.get("values") or {})
+    values = automations.values_of(item)
+    missing = [v for v in (item.get("variables") or []) if not values.get(v)]
+    if missing:
+        # Nothing to work with - the automation would ask the model
+        # about an empty {url}.  It waits for the user instead, and it
+        # does not write anything into the list of the runs: nothing
+        # happened.
+        msg = ("This automation waits for its values: "
+               + ", ".join(missing))
+        return {"name": item.get("name"), "answer": "", "error": msg,
+                "seconds": 0.0, "waiting": True}
+    prompt = automations.render_template(item, values)
     started = time.perf_counter()
     answer, error = "", ""
     try:

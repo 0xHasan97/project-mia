@@ -229,10 +229,15 @@ def _model_health(cfg):
         return
     from core.brain import _build_one
     import time
+    import concurrent.futures
 
     dead = []
     shaky = []
     rows = []
+
+    # Every model that is asked at the same time: one slow model must
+    # not make the whole page wait for it.
+    jobs = []
     for pname, info in (cfg.get("providers") or {}).items():
         if not isinstance(info, dict) or not info.get("enabled", True):
             continue
@@ -240,30 +245,49 @@ def _model_health(cfg):
         if isinstance(models, str):
             models = [models]
         for m in models:
-            start = time.perf_counter()
-            try:
-                llm = _build_one(pname, info, 0.0, m)
-                llm.invoke("ping", timeout=12)
-                took = time.perf_counter() - start
-                rows.append({"Model": m, "Provider": pname,
-                             "State": f"answers in {took:.1f} s"})
-            except Exception as e:  # noqa: BLE001
-                took = time.perf_counter() - start
-                msg = str(e)
-                if "404" in msg or "NOT_FOUND" in msg:
-                    why = "gone (404)"
+            jobs.append((pname, info, m))
+
+    def _ask(job):
+        pname, info, m = job
+        start = time.perf_counter()
+        try:
+            llm = _build_one(pname, info, 0.0, m)
+            llm.invoke("ping", timeout=12)
+            took = time.perf_counter() - start
+            return (pname, m, f"answers in {took:.1f} s", took, "")
+        except Exception as e:  # noqa: BLE001
+            took = time.perf_counter() - start
+            msg = str(e)
+            if "404" in msg or "NOT_FOUND" in msg:
+                why = "gone (404)"
+            elif "503" in msg or "UNAVAILABLE" in msg:
+                why = "busy (503)"
+            elif "Deadline" in msg or "timeout" in msg.lower():
+                why = "too slow"
+            else:
+                why = msg[:60]
+            return (pname, m, f"{why} after {took:.0f} s", took, why)
+
+    if jobs:
+        bar = st.progress(0.0, text="Asking the models ...")
+        done = 0
+        with concurrent.futures.ThreadPoolExecutor(
+                max_workers=min(8, len(jobs))) as pool:
+            futures = [pool.submit(_ask, job) for job in jobs]
+            for fut in concurrent.futures.as_completed(futures):
+                try:
+                    pname, m, state, took, why = fut.result()
+                except Exception:  # noqa: BLE001
+                    continue
+                done += 1
+                bar.progress(min(1.0, done / len(jobs)),
+                             text=f"{state}  ({done}/{len(jobs)})")
+                rows.append({"Model": m, "Provider": pname, "State": state})
+                if "gone (404)" in state:
                     dead.append((pname, m))
-                elif "503" in msg or "UNAVAILABLE" in msg:
-                    why = "busy (503)"
+                elif why:
                     shaky.append((pname, m))
-                elif "Deadline" in msg or "timeout" in msg.lower():
-                    why = "too slow"
-                    shaky.append((pname, m))
-                else:
-                    why = msg[:60]
-                    shaky.append((pname, m))
-                rows.append({"Model": m, "Provider": pname,
-                             "State": f"{why} after {took:.0f} s"})
+        bar.empty()
     if not rows:
         st.info("No models are configured.")
         return

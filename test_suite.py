@@ -1043,6 +1043,160 @@ def test_new_capabilities():
               encoding="utf-8"))
 
 
+def test_bug_fixes_round_29():
+    """The bugs of the last audit - every one of them has a test.
+
+    Each check below is a bug that a user could have run into.
+    """
+    from datetime import datetime, timedelta
+
+    # --- 1. "python mia.py" crashed when Mia was already running ---
+    src = (ROOT / "mia.py").read_text(encoding="utf-8")
+    body = src.split("def run():", 1)[-1]
+    check("the launcher knows the address before it checks the port",
+          body.index("url = f\"http://localhost") <
+          body.index("if is_port_in_use(port):"))
+
+    # --- 2. a new "every" automation never ran ---
+    from core import automations as auto_mod
+    now = datetime.now()
+    fresh = {"id": "t1", "name": "t", "template": "x", "trigger": "every",
+             "schedule": "every 5 min", "enabled": True, "last_run": "",
+             "created": (now - timedelta(minutes=6)).isoformat()}
+    nxt = auto_mod.next_run(fresh, now)
+    check("a new automation becomes due", bool(nxt and nxt <= now),
+          str(nxt))
+    ran = dict(fresh, last_run=now.isoformat())
+    check("it waits for the next turn",
+          not auto_mod.due([ran], now))
+
+    # --- 3. the knowledge went quiet when the vectors had another size ---
+    from core.knowledge import _cosine
+    check("vectors of different lengths are still compared",
+          _cosine([0.1] * 3072, [0.1] * 384) > 0.9)
+
+    # --- 4. the tools of an MCP server could have Mia's own name ---
+    from core import mcp as mcp_mod
+    check("the name of a tool is made safe",
+          mcp_mod.out_name_safe_name("read.file") == "read_file"
+          and mcp_mod.out_name_safe_name("2fast") == "t_2fast")
+    mcp_src = (ROOT / "core" / "mcp.py").read_text(encoding="utf-8")
+    check("the prefix of the server is used",
+          'prefix=f"mcp_{name}_"' in mcp_src)
+
+    # --- 5. the drop stopped working when the chat bar was replaced ---
+    pill_src = (ROOT / "ui" / "pill.py").read_text(encoding="utf-8")
+    check("the drop listens to the element, not to the window",
+          "pillEl.__miaDropWired" in pill_src)
+
+    # --- 6. the model health check froze the page ---
+    set_src = (ROOT / "ui" / "settings.py").read_text(encoding="utf-8")
+    check("the models are asked at the same time",
+          "ThreadPoolExecutor" in set_src and "st.progress" in set_src)
+
+    # --- 7. the router could write two answers ---
+    brain_src = (ROOT / "core" / "brain.py").read_text(encoding="utf-8")
+    check("a half answer is not followed by a second answer",
+          "if spoken:" in brain_src and "raise" in brain_src)
+
+    # --- 8. the knowledge was read whole on every question ---
+    know_src = (ROOT / "core" / "knowledge.py").read_text(encoding="utf-8")
+    check("the knowledge is kept in memory for a moment",
+          "_CACHE_TTL" in know_src and "_invalidate()" in know_src)
+
+    # --- 9. the service worker kept the old files for ever ---
+    sw = (ROOT / "static" / "sw.js").read_text(encoding="utf-8")
+    check("the service worker refreshes the files",
+          "return hit || fresh;" in sw)
+
+    # --- 10. the plugins always got the personality "Assistant" ---
+    app_src = (ROOT / "ui" / "app.py").read_text(encoding="utf-8")
+    check("the plugins get the personality of the user",
+          "personality=_personality()" in app_src)
+
+    # --- 11. an automation with variables ran without them ---
+    from core import scheduler
+    item = {"id": "t2", "name": "t", "template": "Summarize: {url}",
+            "variables": ["url"], "trigger": "every", "enabled": True,
+            "last_values": {}}
+    res = scheduler.run_item(item)
+    check("an automation without its values waits",
+          "waits for its values" in (res.get("error") or ""),
+          res.get("error", "")[:40])
+
+    # --- 12. the attachments were indexed on every single rerun ---
+    chat_src = (ROOT / "ui" / "chat.py").read_text(encoding="utf-8")
+    check("a file is indexed only once",
+          "_chat_files_done" in chat_src)
+
+    # --- 13. the browser sends webm, the server called it wav ---
+    from core.handlers import _detect_audio_ext
+    check("webm is recognised",
+          _detect_audio_ext(b"\x1a\x45\xdf\xa3" + b"x" * 20) == ".webm")
+    check("mp4 is recognised",
+          _detect_audio_ext(b"\x00\x00\x00\x18ftyp" + b"x" * 20) == ".m4a")
+    check("mp3 is recognised",
+          _detect_audio_ext(b"ID3" + b"x" * 20) == ".mp3")
+
+    # --- 14. the backup had no knowledge in it ---
+    from core import backup
+    check("the backup knows the knowledge",
+          "knowledge.db" in backup.BINARY)
+
+    # --- 15. what Mia writes could bring HTML into the page ---
+    from ui.message import escape
+    check("the text of Mia is made safe",
+          escape('<img src=x onerror="x">') ==
+          "&lt;img src=x onerror=&quot;x&quot;&gt;")
+
+    # --- 16. one "<" before a letter kills a whole script ---
+    # Streamlit drops such a script without a word.  The avatar was
+    # gone for a whole round because of a word in a comment.
+    import re
+    from ui import avatar as av
+    from ui import pill as pill_mod
+    from ui import theme as theme_mod
+    scripts = [("the avatar", av.scene_js()),
+               ("the chat bar", pill_mod.PILL_JS)]
+    for name, js in scripts:
+        bad = re.findall(r"<[A-Za-z]", js)
+        check(f"the script of {name} survives the sanitizer", not bad,
+              str(bad[:5]))
+    for name, js in (("the theme", theme_mod.PWA_JS),):
+        # The script may bring its own tags - the rule is about the
+        # body of the script.
+        body = re.sub(r"</?script[^>]*>", "", js or "")
+        bad = re.findall(r"<[A-Za-z]", body)
+        check(f"the script of {name} survives the sanitizer", not bad,
+              str(bad[:5]))
+    for js_file in (ROOT / "ui").glob("*.js"):
+        bad = re.findall(r"<[A-Za-z]", js_file.read_text(encoding="utf-8"))
+        check(f"{js_file.name} survives the sanitizer", not bad, str(bad[:5]))
+
+    # --- 17. every scene of the page can be reached ---
+    check("the avatars have their own place",
+          "window.miaAvatars" in av.scene_js()
+          and "window.miaAvatarFor" in av.scene_js())
+
+    # --- 18. the light theme must be able to win ---
+    # Streamlit paints its buttons with rules of (0,4,1).  A light
+    # rule of (0,2,1) is dead - the button stayed dark and the text of
+    # the pinned items could not be read.
+    from ui import light as light_mod
+    lc = light_mod.LIGHT_CSS
+    check("the light theme paints the buttons of the sidebar",
+          '[data-testid="stSidebar"] [class*="st-key-catpop_"] button[kind]'
+          in lc)
+    check("the light theme paints the new chat button",
+          '[data-testid="stSidebar"] [class*="st-key-new_chat"] button[kind]'
+          in lc and "background-image: none" in lc)
+    check("the light theme has the colours for the buttons of Mia",
+          "--mia-collapse-bg" in lc)
+    check("the dark theme has them too",
+          "--mia-collapse-bg" in (ROOT / "ui" / "theme.py").read_text(
+              encoding="utf-8"))
+
+
 def test_chat_layout():
     """The chat looks like the chat of Kimi.
 
@@ -1902,6 +2056,7 @@ def main() -> int:
         test_live_call_hangup,
         test_voice_pages_removed,
         test_chat_layout,
+        test_bug_fixes_round_29,
         test_new_capabilities,
         test_task_router,
         test_model_library,

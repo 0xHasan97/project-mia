@@ -154,12 +154,6 @@ def run():
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as s:
             return s.connect_ex(('127.0.0.1', port)) == 0
 
-    if is_port_in_use(8501):
-        print("\nMia is already running on port 8501.")
-        print(f"Open {url} in your browser.")
-        _open_browser(url)
-        return
-
     # Serve through the ASGI entry point so the app and the live-call
     # WebSocket proxy share one origin. Plain `streamlit run` cannot
     # register /_mia/live_ws, which would break real-time calls.
@@ -168,6 +162,14 @@ def run():
     port = int(os.environ["MIA_PORT"])
     host = os.getenv("MIA_HOST", "127.0.0.1")
     url = f"http://localhost:{port}"
+
+    # The address has to be known before the check below: when Mia is
+    # already running, this is the address that is printed and opened.
+    if is_port_in_use(port):
+        print("\nMia is already running on port " + str(port) + ".")
+        print(f"Open {url} in your browser.")
+        _open_browser(url)
+        return
 
     print("\nStarting Mia ...")
     print("Press Ctrl+C to stop.\n")

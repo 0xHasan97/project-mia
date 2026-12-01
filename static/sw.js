@@ -38,8 +38,10 @@ self.addEventListener("fetch", function (e) {
     e.respondWith(
         caches.open(CACHE).then(function (cache) {
             return cache.match(req).then(function (hit) {
-                if (hit) { return hit; }
-                return fetch(req).then(function (res) {
+                // The old file is served right away, and the new one is
+                // fetched in the background - otherwise Mia would use
+                // the three.js of last week for ever.
+                var fresh = fetch(req).then(function (res) {
                     if (res && res.status === 200 && res.type === "basic") {
                         cache.put(req, res.clone());
                     }
@@ -47,6 +49,7 @@ self.addEventListener("fetch", function (e) {
                 }).catch(function () {
                     return hit;
                 });
+                return hit || fresh;
             });
         })
     );

@@ -1,7 +1,7 @@
 """Message rendering with actions."""
 
 import base64
-import json
+import html as html_lib
 import re
 
 import streamlit as st
@@ -10,6 +10,16 @@ from core import state as state_mod
 #: A fenced block that Mia wrote for the viewer:
 #: ```` ```artifact ... ``` ````
 _ARTIFACT_RE = re.compile(r"```artifact[^\n]*\n(.*?)```", re.S)
+
+
+def escape(text: str) -> str:
+    """Make a text safe for a block of HTML.
+
+    What Mia writes is put into the page as HTML (the think panel).
+    An answer that contains a tag would otherwise be able to run
+    code in the browser of the user.
+    """
+    return html_lib.escape(text or "", quote=True)
 
 
 def artifacts_of(text: str) -> list:
@@ -154,7 +164,7 @@ def _render_one(agent, index, m):
     role = m["role"]
     if role == "think":
         with st.expander("🧠 Thinking", expanded=False):
-            st.markdown(f'<div class="think-panel">{m["text"]}</div>',
+            st.markdown(f'<div class="think-panel">{escape(m["text"])}</div>',
                         unsafe_allow_html=True)
         return
     avatar = "🧑" if role == "user" else "🤖"
