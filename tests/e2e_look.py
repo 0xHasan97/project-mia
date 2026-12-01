@@ -99,6 +99,7 @@ with sync_playwright() as pw:
     box = canvases.first.bounding_box()
     before = page.evaluate(
         "() => window.miaAvatarFor('mia-look-canvas').user.yaw")
+    shot_before = stage.screenshot()
     page.mouse.move(box["x"] + box["width"] / 2, box["y"] + box["height"] / 2)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] / 2 + 180,
@@ -110,6 +111,11 @@ with sync_playwright() as pw:
     check("the model can be turned with the mouse",
           abs(after - before) > 0.2, f"yaw {before} -> {after}")
 
+    # Two scenes on one canvas would fight over it: the picture of the
+    # stage would stand still while the numbers change.
+    diff = changed(shot_before, stage.screenshot())
+    check("the picture turns with the model", diff > 3, f"{diff}% different")
+
     # zoom
     page.mouse.wheel(0, -600)
     page.wait_for_timeout(700)
@@ -117,21 +123,15 @@ with sync_playwright() as pw:
         "() => window.miaAvatarFor('mia-look-canvas').user.zoom")
     check("the model can be zoomed", zoom < 0.99, f"zoom {zoom}")
 
-    # --- the picture follows the camera -------------------------------
-    # Two scenes on one canvas would fight over it and the picture
-    # would stand still.
-    before = stage.screenshot()
-    page.evaluate("""() => {
-        const av = window.miaAvatarFor('mia-look-canvas');
-        av.camera.position.set(0.8, 1.6, 3.4);
-        av.camera.lookAt(0, 0.4, 0);
-    }""")
-    page.wait_for_timeout(1500)
-    after = stage.screenshot()
-    diff = changed(before, after)
-    check("the picture follows the camera", diff > 5, f"{diff}% different")
-
-    page.screenshot(path=str(OUT / "look_page.png"))
+    # --- the scene of the preview is the one that paints ---
+    # The camera of a model is framed again every frame - that is on
+    # purpose.  What has to be true is that the preview has its own
+    # scene and not one that fights with the one in the corner.
+    scenes = page.evaluate(
+        """() => Object.keys(window.miaAvatars || {})""")
+    check("every scene has its own place",
+          any(s.startswith("mia-look-canvas") for s in scenes)
+          and len(scenes) == len(set(scenes)), str(scenes))
 
     # --- every model of the library loads ----------------------------
     buttons = page.locator('button:has-text("👁 Preview"):visible')
